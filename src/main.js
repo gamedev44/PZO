@@ -16,6 +16,10 @@ import { createCrowd } from './crowd.js';
 import { createLab } from './lab.js';
 import { attachPlayerLensLayer, createPlayerLensCamera, createPlayerLensController } from './playerIndicator.js';
 import { beginPixelObjectSnap, endPixelObjectSnap, resolveScenePixelSize } from './pixelSnap.js';
+import {
+  ensureHealthConfig, updateHealth, applyBandage, inflictWound, getWalkMultiplier, createHealthUI,
+  BODY_PARTS, defaultHealthParts,
+} from './health.js';
 import { assetUrl, assetDir } from './paths.js';
 
 const $ = (id) => document.getElementById(id);
@@ -54,6 +58,7 @@ async function boot() {
   if (!WebGPU.isAvailable()) return fail('This showcase needs WebGPU.', [WebGPU.getErrorMessage()]);
 
   loadSavedConfig();
+  ensureHealthConfig(CONFIG);
   const { name: quality, B, features } = resolveBuild();
 
   const maxDpr = Math.min(window.devicePixelRatio, B.pixelRatio);
@@ -117,6 +122,8 @@ async function boot() {
   const pipeline = createPipeline(renderer, scene, camera, CONFIG, playerLensCamera ? { playerCamera: playerLensCamera } : null);
   applyPixelRatio();
   const playerLens = createPlayerLensController(CONFIG, playerLensCamera, pipeline.lensUniforms);
+  const healthUi = createHealthUI(CONFIG, { onChange: saveConfig });
+  healthUi.render();
   const physics = A.jolt ? buildPhysicsDemo(scene, A.jolt, CONFIG, B) : null;
   if (A.jolt) A.jolt.addScene(scene);   // after every physics mesh exists
 
@@ -200,7 +207,19 @@ async function boot() {
       refreshGui();
     }
     if (e.code === 'KeyF') { CONFIG.fog.enabled = !CONFIG.fog.enabled; saveConfig(); refreshGui(); }
-    if (e.code === 'KeyH') { CONFIG.hud = !CONFIG.hud; saveConfig(); refreshGui(); }
+    if (e.code === 'KeyU') { CONFIG.hud = !CONFIG.hud; saveConfig(); refreshGui(); }
+    if (e.code === 'KeyH') {
+      if (CONFIG.health?.enabled) healthUi.toggle();
+      else CONFIG.hud = !CONFIG.hud;
+      saveConfig();
+      refreshGui();
+    }
+    if (e.code === 'KeyB' && CONFIG.health?.enabled) {
+      const r = applyBandage(CONFIG);
+      healthUi.say(r.ok ? `Bandaged ${r.label}.` : r.reason);
+      healthUi.render();
+      saveConfig();
+    }
     if (e.code === 'Escape') { saveConfig(); window.location.assign(new URL('index.html', window.location.href)); }
   });
   addEventListener('keyup', (e) => held.delete(e.code));
@@ -439,8 +458,18 @@ async function boot() {
   flb.add(CONFIG.lab, 'spread', 0.2, 4, 0.05).name('Spread').onFinishChange(() => { saveConfig(); lab.rebuild(); labInfo.updateDisplay(); });
   const labInfo = flb.add(lab.info, 'text').name('Cost').disable();
 
+  const fhp = gui.addFolder('Health (MVP)');
+  on(fhp.add(CONFIG.health, 'enabled').name('Health sim on'));
+  fhp.add(CONFIG.health.inventory, 'bandage', 0, 30, 1).name('Bandages').onChange(saveConfig);
+  fhp.add({ scratchLeg: () => { inflictWound(CONFIG, 'l_leg', 'scratch'); healthUi.render(); saveConfig(); } }, 'scratchLeg').name('Test: scratch L leg');
+  fhp.add({ bleedNeck: () => { inflictWound(CONFIG, 'neck', 'laceration', { bleeding: true }); healthUi.say('Neck laceration — treat fast.'); healthUi.render(); saveConfig(); } }, 'bleedNeck').name('Test: bleed neck');
+  fhp.add({ biteArm: () => { inflictWound(CONFIG, 'r_arm', 'bite'); healthUi.render(); saveConfig(); } }, 'biteArm').name('Test: bite R arm');
+  fhp.add({ fractureLeg: () => { inflictWound(CONFIG, 'r_leg', 'laceration', { fracture: true, bleeding: true }); healthUi.render(); saveConfig(); } }, 'fractureLeg').name('Test: fracture R leg');
+  fhp.add({ healAll: () => { CONFIG.health.overall = 100; CONFIG.health.parts = defaultHealthParts(); healthUi.say('Cleared wounds.'); healthUi.render(); saveConfig(); } }, 'healAll').name('Reset all wounds');
+  fhp.add({ openPanel: () => { CONFIG.health.panelOpen = true; healthUi.render(); } }, 'openPanel').name('Open health panel');
+
   const fx = gui.addFolder('Display');
-  on(fx.add(CONFIG, 'hud').name('Show HUD (H)'));
+  on(fx.add(CONFIG, 'hud').name('Show HUD (U)'));
   on(fx.add(CONFIG, 'stats').name('Show FPS'));
 
   // ---- loop -------------------------------------------------------------------------
@@ -474,7 +503,9 @@ async function boot() {
         : (probeBakeBusy ? 'preview…' : 'none');
     }
     applyScene();
-    player.update(dt, keys, rig.mode, camera, orbit.getAzimuthalAngle());
+    const walkMul = CONFIG.health?.enabled ? getWalkMultiplier(CONFIG) : 1;
+    updateHealth(CONFIG, dt);
+    player.update(dt, keys, rig.mode, camera, orbit.getAzimuthalAngle(), walkMul);
     rig.update(dt, player.position);
     if (CONFIG.camera.cutaway && rig.mode === 'iso') rig.cutaway(dt, world.cutaway, player.position);
     if (pipeline.lensUniforms) playerLens.update(dt, camera, player.position, world.occluders);
@@ -531,6 +562,7 @@ async function boot() {
     if (hudTimer > 0.25) {
       hudTimer = 0;
       refreshHud();
+      if (CONFIG.health?.enabled) healthUi.render();
     }
   }
   renderer.setAnimationLoop(frame);
@@ -538,7 +570,7 @@ async function boot() {
   // Everything is reachable from the console: window.SHOWCASE.CONFIG, .player, .lab, .rebake(), ...
   window.SHOWCASE = {
     CONFIG, renderer, scene, camera, orbit, world, lighting: L, player, crowd, lab, shafts, pipeline,
-    physics, rig, glow, playerLens, quality, rebake, applyProbeBake, clearProbeBake,
+    physics, rig, glow, playerLens, quality, rebake, applyProbeBake, clearProbeBake, healthUi, applyBandage, inflictWound,
   };
 }
 

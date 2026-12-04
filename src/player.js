@@ -133,7 +133,7 @@ export function createPlayer(scene, gltf, cfg, colliders) {
   };
 
   // key: [forward/back, left/right, run]. mode: 'follow' (camera-relative) or 'iso' (grid-aligned).
-  player.update = (dt, key, mode, camera, azimuth) => {
+  player.update = (dt, key, mode, camera, azimuth, walkMul = 1) => {
     const active = key[0] !== 0 || key[1] !== 0;
     const play = active ? (key[2] ? 'Run' : 'Walk') : 'Idle';
 
@@ -159,7 +159,7 @@ export function createPlayer(scene, gltf, cfg, colliders) {
     }
 
     if (player.current !== 'Idle') {
-      const speed = player.current === 'Run' ? cfg.player.runVelocity : cfg.player.walkVelocity;
+      const speed = (player.current === 'Run' ? cfg.player.runVelocity : cfg.player.walkVelocity) * Math.max(0.2, walkMul);
       ease.set(key[1], 0, key[0]).multiplyScalar(speed * dt);
       let angle = Math.atan2(ease.x, ease.z);
       if (mode === 'follow') {

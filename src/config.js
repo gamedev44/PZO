@@ -64,7 +64,7 @@ export const LAUNCHER_OPTION_DEFAULTS = {
 };
 
 // Bump when preset budgets change so saved configs pick up new high-perf numbers.
-export const BUILD_VERSION = 16;
+export const BUILD_VERSION = 17;
 
 export const GODRAY_WINDOW_SETS = {
   'front-right': (w) => w.side === 'front' && w.x >= 2,
@@ -192,6 +192,14 @@ export const CONFIG = {
 
   hud: true,
   stats: false,
+
+  health: {
+    enabled: true,
+    panelOpen: false,
+    overall: 100,
+    inventory: { bandage: 8 },
+    parts: null,
+  },
 
   /** Adaptive internal resolution — targets CONFIG.perf.targetFps (default 150 on High). */
   perf: { targetFps: 150, adaptive: true, minRenderScale: 0.62, maxRenderScale: 1 },
