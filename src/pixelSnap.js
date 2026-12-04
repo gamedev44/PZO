@@ -6,8 +6,25 @@ const camForward = new THREE.Vector3();
 const camRot = new THREE.Quaternion();
 const saved = { playerPos: new THREE.Vector3(), playerRot: new THREE.Euler() };
 
+/** Scene pixel block size from zoom / camera distance (3 close → 4–6 far). */
+export function resolveScenePixelSize(px, camera, playerPos, rig) {
+  const near = px.pixelSizeNear ?? px.pixelSize ?? 3;
+  const farMin = px.pixelSizeFarMin ?? 4;
+  const farMax = px.pixelSizeFarMax ?? 6;
+  let t = 0;
+  if (rig?.mode === 'iso') {
+    const dist = rig.getIsoDistance?.() ?? camera.position.distanceTo(playerPos);
+    t = THREE.MathUtils.smoothstep(dist, px.zoomNear ?? 9, px.zoomFar ?? 19);
+  } else {
+    const dist = camera.position.distanceTo(playerPos);
+    t = THREE.MathUtils.smoothstep(dist, px.followNear ?? 2.8, px.followFar ?? 8.5);
+  }
+  const farPx = THREE.MathUtils.lerp(farMin, farMax, t);
+  return THREE.MathUtils.lerp(near, farPx, t);
+}
+
 /** Screen-grid snap for moving objects (pixelation example). Restores after render. */
-export function beginPixelObjectSnap(cfg, renderer, camera, playerGroup) {
+export function beginPixelObjectSnap(cfg, renderer, camera, playerGroup, pixelSizeOverride) {
   const px = cfg.pixelate;
   const snap = cfg.pixelSnap;
   if (!px.enabled || !snap.enabled || !snap.pixelAlignedObjects || !playerGroup) {
@@ -17,8 +34,9 @@ export function beginPixelObjectSnap(cfg, renderer, camera, playerGroup) {
   saved.playerRot.copy(playerGroup.rotation);
 
   const size = renderer.getSize(new THREE.Vector2());
-  const pixelsW = Math.max(1, Math.floor(size.x / Math.max(1, px.pixelSize)));
-  const pixelsH = Math.max(1, Math.floor(size.y / Math.max(1, px.pixelSize)));
+  const block = Math.max(1, pixelSizeOverride ?? px.pixelSizeNear ?? px.pixelSize);
+  const pixelsW = Math.max(1, Math.floor(size.x / block));
+  const pixelsH = Math.max(1, Math.floor(size.y / block));
   const worldW = getWorldScreenWidth(camera);
   const worldH = getWorldScreenHeight(camera);
   pixelAlignObject(playerGroup, camera, worldW / pixelsW, worldH / pixelsH);

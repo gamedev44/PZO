@@ -64,7 +64,7 @@ export const LAUNCHER_OPTION_DEFAULTS = {
 };
 
 // Bump when preset budgets change so saved configs pick up new high-perf numbers.
-export const BUILD_VERSION = 15;
+export const BUILD_VERSION = 16;
 
 export const GODRAY_WINDOW_SETS = {
   'front-right': (w) => w.side === 'front' && w.x >= 2,
@@ -170,9 +170,16 @@ export const CONFIG = {
 
   camera: { mode: 'iso', followFov: 72, isoFov: 32, isoPitch: 49, isoYaw: 45, isoDistance: 30, isoMin: 7, isoMax: 22, smoothing: 13.5, cutaway: true, cutawayOpacity: 0.71 },
   player: { character: 'soldier', walkVelocity: 2.5, runVelocity: 5.7, rotateSpeed: 0.09, fadeDuration: 0.1, syncTransitions: true, radius: 0.32, skeleton: false },
-  playerIndicator: { enabled: false, lensWorldRadius: 0.55, radiusScale: 1.1, opacity: 1, edgeSoft: 0.022, dither: 0.45, aimHeight: 0.9, clearance: 0.4 },
+  playerIndicator: {
+    enabled: false, lensWorldRadius: 0.55, radiusScale: 1.08, opacity: 1, edgeSoft: 0.032, dither: 0.38,
+    aimHeight: 0.9, clearance: 0.4, bodyHalfW: 0.42, bodyHalfH: 0.78, rimDarken: 0.42,
+  },
 
-  pixelate: { enabled: true, pixelSize: 3, normalEdgeStrength: 0.15, depthEdgeStrength: 0, edgeSkipLuma: 0.42 },
+  pixelate: {
+    enabled: true, pixelSize: 3, pixelSizeNear: 3, pixelSizeFarMin: 4, pixelSizeFarMax: 6, lightPixelSize: 4.5,
+    lightLumaMin: 0.34, zoomNear: 9, zoomFar: 19, followNear: 2.8, followFar: 8.5,
+    normalEdgeStrength: 0.15, depthEdgeStrength: 0, edgeSkipLuma: 0.42,
+  },
   pixelSnap: { enabled: true, pixelAlignedObjects: false, rotationSnap: 0 },
 
   godRays: { enabled: false, style: 'classic', intensity: 1.05, density: 0.82, decay: 0.955, threshold: 1.6, reach: 0.6, samples: 0, levels: 24, dither: 0.6, color: '#ffe0a0', windowRays: false, sunRays: true, windowSet: 'front-right', glassMin: 1.02 },

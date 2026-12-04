@@ -6,6 +6,7 @@ const target = new THREE.Vector3();
 const dir = new THREE.Vector3();
 const ndc = new THREE.Vector3();
 const ndcR = new THREE.Vector3();
+const ndcU = new THREE.Vector3();
 const offset = new THREE.Vector3();
 
 /** Layer 1: player-only pass for the wall lens post effect. */
@@ -58,16 +59,27 @@ export function createPlayerLensController(cfg, playerCamera, uniforms) {
       ndc.copy(target).project(mainCamera);
       uniforms.center.value.set(ndc.x * 0.5 + 0.5, ndc.y * 0.5 + 0.5);
 
-      offset.set(c.lensWorldRadius, 0, 0);
+      const scale = Math.max(0.85, c.radiusScale ?? 1);
+      const halfW = (c.bodyHalfW ?? 0.42) * c.lensWorldRadius;
+      const halfH = (c.bodyHalfH ?? 0.78) * c.lensWorldRadius;
+
+      offset.set(halfW, 0, 0);
       ndcR.copy(target).add(offset).project(mainCamera);
-      const rUv = Math.hypot(ndcR.x - ndc.x, ndcR.y - ndc.y) * 0.5;
+      const aspectX = Math.max(0.035, Math.abs(ndcR.x - ndc.x) * 0.5 * scale);
+
+      offset.set(0, halfH, 0);
+      ndcU.copy(target).add(offset).project(mainCamera);
+      const aspectY = Math.max(0.05, Math.abs(ndcU.y - ndc.y) * 0.5 * scale);
+
+      if (uniforms.aspect) uniforms.aspect.value.set(aspectX, aspectY);
+      uniforms.radius.value = Math.max(aspectX, aspectY) * 1.04;
+      uniforms.edge.value = c.edgeSoft;
+      uniforms.dither.value = c.dither;
+      if (uniforms.rimDark) uniforms.rimDark.value = c.rimDarken ?? 0.4;
 
       const k = 1 - Math.exp(-12 * dt);
       strength = THREE.MathUtils.lerp(strength, occluded ? 1 : 0, k);
       uniforms.strength.value = strength * c.opacity;
-      uniforms.radius.value = rUv * Math.max(0.85, c.radiusScale);
-      uniforms.edge.value = c.edgeSoft;
-      uniforms.dither.value = c.dither;
     },
   };
 }

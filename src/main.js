@@ -15,7 +15,7 @@ import { loadPhysics, buildPhysicsDemo } from './physics.js';
 import { createCrowd } from './crowd.js';
 import { createLab } from './lab.js';
 import { attachPlayerLensLayer, createPlayerLensCamera, createPlayerLensController } from './playerIndicator.js';
-import { beginPixelObjectSnap, endPixelObjectSnap } from './pixelSnap.js';
+import { beginPixelObjectSnap, endPixelObjectSnap, resolveScenePixelSize } from './pixelSnap.js';
 import { assetUrl, assetDir } from './paths.js';
 
 const $ = (id) => document.getElementById(id);
@@ -352,7 +352,8 @@ async function boot() {
 
   const fpx = gui.addFolder('Pixelation (post)');
   on(fpx.add(CONFIG.pixelate, 'enabled').name('Pixelate on'), () => toggleSnapCtrls(CONFIG.pixelSnap.enabled));
-  on(fpx.add(CONFIG.pixelate, 'pixelSize', 1, 16, 1).name('Pixel size'));
+  on(fpx.add(CONFIG.pixelate, 'pixelSizeNear', 1, 8, 1).name('Pixel size (close / zoom in)'));
+  on(fpx.add(CONFIG.pixelate, 'lightPixelSize', 4, 6, 0.5).name('Pixel size (lights / beams)'));
   on(fpx.add(CONFIG.pixelate, 'normalEdgeStrength', 0, 2, 0.05).name('Normal edge'));
   on(fpx.add(CONFIG.pixelate, 'depthEdgeStrength', 0, 1, 0.05).name('Depth edge'));
   on(fpx.add(CONFIG.pixelate, 'edgeSkipLuma', 0.15, 0.85, 0.02).name('Skip edges on bright'));
@@ -383,6 +384,7 @@ async function boot() {
   on(find.add(CONFIG.playerIndicator, 'opacity', 0, 1, 0.02).name('Strength'));
   on(find.add(CONFIG.playerIndicator, 'edgeSoft', 0.005, 0.06, 0.001).name('Soft edge (UV)'));
   on(find.add(CONFIG.playerIndicator, 'dither', 0, 1, 0.02).name('Dither'));
+  on(find.add(CONFIG.playerIndicator, 'rimDarken', 0, 1, 0.02).name('Wall dim around hole'));
 
   const fg = gui.addFolder('God rays (post)');
   on(fg.add(CONFIG.godRays, 'enabled').name('God rays on (G)'));
@@ -488,11 +490,14 @@ async function boot() {
       for (const w of godrayFiltered) godrayWinPts.push(w.position);
     }
     excludeGod.set(player.position.x, player.position.y + 0.85, player.position.z);
-    pipeline.update(L.travel, CONFIG.godRays, CONFIG.pixelate, godrayWinPts, camera, excludeGod);
+    const scenePixelSize = resolveScenePixelSize(CONFIG.pixelate, camera, player.position, rig);
+    pipeline.update(L.travel, CONFIG.godRays, { ...CONFIG.pixelate, scenePixelSize }, godrayWinPts, camera, excludeGod);
     if (CONFIG.lab.enabled) lab.update(dt);
     if (physics && CONFIG.physics.enabled) physics.update(dt);
     if (CONFIG.crowd.enabled) crowd.update(renderer, t);
-    const snapped = CONFIG.pixelate.enabled ? beginPixelObjectSnap(CONFIG, renderer, camera, player.group) : false;
+    const snapped = CONFIG.pixelate.enabled
+      ? beginPixelObjectSnap(CONFIG, renderer, camera, player.group, scenePixelSize)
+      : false;
     pipeline.render();
     endPixelObjectSnap(player.group, snapped);
     if (CONFIG.stats) stats.update();

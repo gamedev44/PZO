@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn, float, vec2, vec3, vec4, uniform, uv, pass, max, min, length, floor, sin, abs, dot, clamp, normalize, positionLocal, positionWorld, normalWorld, cameraPosition, screenCoordinate, time, step, mix, smoothstep } from 'three/tsl';
+import { Fn, float, vec2, vec3, vec4, uniform, uv, pass, max, min, length, floor, sin, abs, dot, clamp, normalize, positionLocal, positionWorld, normalWorld, cameraPosition, screenCoordinate, time, step, mix, smoothstep, pow, sqrt } from 'three/tsl';
 import { ign } from './tsl.js';
 import { SHAFT_RENDER_PRESETS } from './config.js';
 
@@ -275,11 +275,16 @@ export function createPipeline(renderer, scene, camera, cfg, lens = null) {
 
   const lensCenter = uniform(new THREE.Vector2(0.5, 0.5));
   const lensRadius = uniform(0.1);
+  const lensAspect = uniform(new THREE.Vector2(0.09, 0.13));
   const lensStrength = uniform(0);
   const lensEdge = uniform(0.02);
   const lensDither = uniform(0.75);
+  const lensRimDark = uniform(0.38);
   const lensUniforms = playerTex
-    ? { center: lensCenter, radius: lensRadius, strength: lensStrength, edge: lensEdge, dither: lensDither }
+    ? {
+      center: lensCenter, radius: lensRadius, aspect: lensAspect, strength: lensStrength,
+      edge: lensEdge, dither: lensDither, rimDark: lensRimDark,
+    }
     : null;
 
   const sunUV = uniform(new THREE.Vector2(0.5, 0.5));
@@ -301,7 +306,9 @@ export function createPipeline(renderer, scene, camera, cfg, lens = null) {
   const winUV = Array.from({ length: GODRAY_WINDOWS }, () => uniform(new THREE.Vector2(0.5, 0.5)));
   const winActive = uniform(0);
   const pxEnabled = uniform(cfg.pixelate.enabled ? 1 : 0);
-  const pxSize = uniform(Math.max(1, cfg.pixelate.pixelSize));
+  const pxSizeScene = uniform(Math.max(1, cfg.pixelate.pixelSizeNear ?? cfg.pixelate.pixelSize));
+  const pxSizeLight = uniform(Math.max(1, cfg.pixelate.lightPixelSize ?? 4.5));
+  const pxLightLumaMin = uniform(cfg.pixelate.lightLumaMin ?? 0.34);
   const pxNormalEdge = uniform(cfg.pixelate.normalEdgeStrength);
   const pxDepthEdge = uniform(cfg.pixelate.depthEdgeStrength);
   const pxEdgeSkipLuma = uniform(cfg.pixelate.edgeSkipLuma ?? 0.42);
@@ -309,16 +316,27 @@ export function createPipeline(renderer, scene, camera, cfg, lens = null) {
   let built = 0;
   let builtStyle = 'none';
 
+  const portalMaskAt = Fn(([coord]) => {
+    const d = coord.sub(lensCenter);
+    const r = sqrt(pow(d.x.div(lensAspect.x), 2).add(pow(d.y.div(lensAspect.y), 2)));
+    const hole = float(1).sub(smoothstep(lensRadius.sub(lensEdge), lensRadius, r));
+    return mix(hole, step(ign(screenCoordinate), hole), lensDither).mul(lensStrength);
+  });
+
   const beautyAt = playerTex
     ? Fn(([coord]) => {
       const sceneCol = sceneTex.sample(coord);
       const playerCol = playerTex.sample(coord);
-      const radial = length(coord.sub(lensCenter));
-      const soft = float(1).sub(smoothstep(lensRadius.sub(lensEdge), lensRadius, radial));
-      const ring = mix(soft, step(ign(screenCoordinate), soft), lensDither).mul(lensStrength);
+      const hole = portalMaskAt(coord);
+      const d = coord.sub(lensCenter);
+      const r = sqrt(pow(d.x.div(lensAspect.x), 2).add(pow(d.y.div(lensAspect.y), 2)));
+      const rimBand = smoothstep(lensRadius.sub(lensEdge.mul(float(1.4))), lensRadius.sub(lensEdge.mul(0.35)), r)
+        .mul(float(1).sub(smoothstep(lensRadius.sub(lensEdge), lensRadius, r)));
       const lum = dot(playerCol.rgb, vec3(0.2126, 0.7152, 0.0722));
-      const cover = ring.mul(max(playerCol.a, smoothstep(float(0.04), float(0.14), lum)));
-      return mix(sceneCol, playerCol, cover);
+      const playerMask = hole.mul(max(playerCol.a, smoothstep(float(0.04), float(0.16), lum)));
+      const sceneDim = sceneCol.mul(float(1).sub(hole.mul(lensRimDark)));
+      const rimCol = vec3(0.12, 0.09, 0.06).mul(rimBand).mul(lensStrength);
+      return mix(sceneDim.add(rimCol), playerCol, playerMask);
     })
     : Fn(([coord]) => sceneTex.sample(coord));
 
@@ -326,7 +344,10 @@ export function createPipeline(renderer, scene, camera, cfg, lens = null) {
     const uvN = uv();
     const on = step(float(0.5), pxEnabled);
     const luma3 = vec3(0.299, 0.587, 0.114);
-    const grid = pxScreen.div(pxSize);
+    const pre = beautyAt(uvN);
+    const bright = smoothstep(pxLightLumaMin, float(0.92), dot(pre.rgb, luma3));
+    const block = mix(pxSizeScene, pxSizeLight, bright);
+    const grid = pxScreen.div(block);
     const cell = floor(uvN.mul(grid)).add(0.5).div(grid);
     const sampleUV = mix(uvN, cell, on);
     const texel = beautyAt(sampleUV);
@@ -479,7 +500,9 @@ export function createPipeline(renderer, scene, camera, cfg, lens = null) {
       excludeUV.value.set(-10, -10);
     }
     pxEnabled.value = px.enabled ? 1 : 0;
-    pxSize.value = Math.max(1, px.pixelSize);
+    pxSizeScene.value = Math.max(1, px.scenePixelSize ?? px.pixelSizeNear ?? px.pixelSize);
+    pxSizeLight.value = Math.max(1, px.lightPixelSize ?? 4.5);
+    pxLightLumaMin.value = px.lightLumaMin ?? 0.34;
     pxNormalEdge.value = px.normalEdgeStrength;
     pxDepthEdge.value = px.depthEdgeStrength;
     pxEdgeSkipLuma.value = px.edgeSkipLuma ?? 0.42;

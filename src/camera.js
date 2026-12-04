@@ -31,6 +31,9 @@ export function createCameraRig(camera, orbit, canvas, cfg) {
     toggle() {
       rig.set(cfg.camera.mode === 'follow' ? 'iso' : 'follow');
     },
+    getIsoDistance() {
+      return dist;
+    },
     update(dt, playerPos) {
       const k = 1 - Math.exp(-cfg.camera.smoothing * dt);
       if (cfg.camera.mode === 'follow') {
