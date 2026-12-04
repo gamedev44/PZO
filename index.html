@@ -5,12 +5,12 @@
   <meta property="og:title" content="Project Zomboid Online Launcher" />
   <meta property="og:description" content="Fan-made Browser game launcher for Project Zomboid Online." />
   <meta property="og:image" content="https://cdn2.steamgriddb.com/logo_thumb/793d06f888dd5b48a08610675de866ac.png" />
-  <meta property="og:url" content="https://yourdomain.com/launcher" />
+  <meta property="og:url" content="https://gamedev44.github.io/PZO/" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="theme-color" content="#000000" />
 
   <meta charset="UTF-8" />
-  <title>Game Launcher</title>
+  <title>PZO — Launcher</title>
   <style>
     html, body {
       margin: 0;
@@ -97,6 +97,29 @@
       margin: 6px 0;
       font-size: 18px;
     }
+
+    #optionsMenu select, #optionsMenu label {
+      color: white;
+      font-size: 16px;
+      margin: 8px 0;
+    }
+
+    #optionsMenu select {
+      margin-left: 8px;
+      padding: 4px 8px;
+      background: rgba(0,0,0,0.6);
+      color: white;
+      border: 1px solid rgba(255,255,255,0.35);
+      border-radius: 4px;
+    }
+
+  .option-hint {
+      color: #ccc;
+      font-size: 13px;
+      margin-top: 12px;
+      max-width: 320px;
+      text-align: center;
+    }
   </style>
 </head>
 <body>
@@ -111,25 +134,117 @@
     <div class="button quit" onclick="quitGame()">Quit Game</div>
 
     <div id="optionsMenu">
-      <div class="option-label">Sound: ✔ Enabled</div>
-      <div class="option-label">Difficulty: Hard</div>
-      <div class="option-label">V-Sync: ✔</div>
+      <label class="option-label">Quality
+        <select id="optQuality">
+          <option value="potato">Potato</option>
+          <option value="low">Low</option>
+          <option value="medium">Medium</option>
+          <option value="high">High (recommended)</option>
+          <option value="ultra">Ultra</option>
+        </select>
+      </label>
+      <label class="option-label"><input type="checkbox" id="optShadows"> Shadows</label>
+      <label class="option-label"><input type="checkbox" id="optWallLens"> Wall porthole (occluded)</label>
+      <label class="option-label"><input type="checkbox" id="optShafts"> Light shafts</label>
+      <label class="option-label"><input type="checkbox" id="optHud"> In-game HUD</label>
+      <p class="option-hint">Saved to this browser. In-game: PZO Dev panel (top-right) for full controls. Press H to hide HUD.</p>
     </div>
   </div>
 
   <script>
+    const PZO_STORAGE = "pzo.config.v1";
+    const PZO_LEGACY = "glasshouse-showcase.config.v1";
+
+    function loadPzoConfig() {
+      try {
+        const raw = localStorage.getItem(PZO_STORAGE) || localStorage.getItem(PZO_LEGACY);
+        return raw ? JSON.parse(raw) : {};
+      } catch { return {}; }
+    }
+
+    function savePzoPatch(patch) {
+      const cfg = loadPzoConfig();
+      for (const key of Object.keys(patch)) {
+        const val = patch[key];
+        if (val && typeof val === "object" && !Array.isArray(val) && cfg[key] && typeof cfg[key] === "object") {
+          Object.assign(cfg[key], val);
+        } else {
+          cfg[key] = val;
+        }
+      }
+      localStorage.setItem(PZO_STORAGE, JSON.stringify(cfg));
+    }
+
+    const LAUNCHER_BY_QUALITY = {
+      potato: { shadows: false, wallLens: false, shafts: true },
+      low: { shadows: true, wallLens: true, shafts: true },
+      medium: { shadows: true, wallLens: true, shafts: true },
+      high: { shadows: true, wallLens: true, shafts: true },
+      ultra: { shadows: true, wallLens: true, shafts: true },
+    };
+
+    function tierLauncherDefaults(q) {
+      return LAUNCHER_BY_QUALITY[q] || LAUNCHER_BY_QUALITY.high;
+    }
+
+    function applyTierToLauncherUI(q) {
+      const d = tierLauncherDefaults(q);
+      document.getElementById("optShadows").checked = d.shadows;
+      document.getElementById("optWallLens").checked = d.wallLens;
+      document.getElementById("optShafts").checked = d.shafts;
+    }
+
+    function readOptionsIntoConfig() {
+      const quality = document.getElementById("optQuality").value;
+      savePzoPatch({
+        quality,
+        buildVersion: 0,
+        renderer: { shadows: document.getElementById("optShadows").checked },
+        playerIndicator: { enabled: document.getElementById("optWallLens").checked },
+        shafts: { enabled: document.getElementById("optShafts").checked },
+        hud: document.getElementById("optHud").checked,
+      });
+    }
+
+    function syncOptionsFromConfig() {
+      const cfg = loadPzoConfig();
+      const q = cfg.quality || "high";
+      document.getElementById("optQuality").value = q;
+      const d = tierLauncherDefaults(q);
+      document.getElementById("optShadows").checked = cfg.renderer?.shadows ?? d.shadows;
+      document.getElementById("optWallLens").checked = cfg.playerIndicator?.enabled ?? d.wallLens;
+      document.getElementById("optShafts").checked = cfg.shafts?.enabled ?? d.shafts;
+      document.getElementById("optHud").checked = cfg.hud !== false;
+    }
+
+    document.getElementById("optQuality").addEventListener("change", () => {
+      applyTierToLauncherUI(document.getElementById("optQuality").value);
+      readOptionsIntoConfig();
+    });
+    ["optShadows", "optWallLens", "optShafts", "optHud"].forEach((id) => {
+      document.getElementById(id).addEventListener("change", readOptionsIntoConfig);
+    });
+    syncOptionsFromConfig();
+
     function startGame() {
-      window.open("https://shattereddisk.github.io/rickroll/", "_blank");
+      readOptionsIntoConfig();
+      window.location.assign(new URL("game.html", window.location.href));
     }
 
     function toggleOptions() {
       const menu = document.getElementById("optionsMenu");
-      menu.style.display = menu.style.display === "flex" ? "none" : "flex";
+      const open = menu.style.display !== "flex";
+      menu.style.display = open ? "flex" : "none";
+      if (open) syncOptionsFromConfig();
     }
 
     function quitGame() {
-      document.getElementById("mainMenu").style.display = "none";
-      window.close();
+      if (window.history.length > 1) {
+        window.history.back();
+        return;
+      }
+      document.getElementById("mainMenu").innerHTML =
+        "<p class=\"option-label\" style=\"font-size:22px\">Thanks for playing PZO.<br>Close this tab to exit.</p>";
     }
   </script>
 
