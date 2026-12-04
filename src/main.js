@@ -379,8 +379,10 @@ async function boot() {
 
   const find = gui.addFolder('Wall lens (post, when occluded)');
   on(find.add(CONFIG.playerIndicator, 'enabled').name('Porthole on'));
-  on(find.add(CONFIG.playerIndicator, 'lensWorldRadius', 0.25, 1.2, 0.02).name('Hole size (world)'));
-  on(find.add(CONFIG.playerIndicator, 'radiusScale', 0.6, 1.8, 0.02).name('Screen scale'));
+  on(find.add(CONFIG.playerIndicator, 'lensWorldRadius', 0.25, 4, 0.02).name('Hole size (world)'));
+  on(find.add(CONFIG.playerIndicator, 'radiusScale', 0.6, 4, 0.02).name('Screen scale'));
+  on(find.add(CONFIG.playerIndicator, 'bodyHalfW', 0.2, 2.5, 0.02).name('Portal width (body)'));
+  on(find.add(CONFIG.playerIndicator, 'bodyHalfH', 0.35, 3.5, 0.02).name('Portal height (body)'));
   on(find.add(CONFIG.playerIndicator, 'opacity', 0, 1, 0.02).name('Strength'));
   on(find.add(CONFIG.playerIndicator, 'edgeSoft', 0.005, 0.06, 0.001).name('Soft edge (UV)'));
   on(find.add(CONFIG.playerIndicator, 'dither', 0, 1, 0.02).name('Dither'));
