@@ -18,8 +18,9 @@ import { attachPlayerLensLayer, createPlayerLensCamera, createPlayerLensControll
 import { beginPixelObjectSnap, endPixelObjectSnap, resolveScenePixelSize } from './pixelSnap.js';
 import {
   ensureHealthConfig, updateHealth, applyBandage, inflictWound, getWalkMultiplier, createHealthUI,
-  BODY_PARTS, defaultHealthParts,
+  BODY_PARTS, defaultHealthParts, partMeta,
 } from './health.js';
+import { createDamageZones } from './damageZones.js';
 import { assetUrl, assetDir } from './paths.js';
 
 const $ = (id) => document.getElementById(id);
@@ -124,6 +125,9 @@ async function boot() {
   const playerLens = createPlayerLensController(CONFIG, playerLensCamera, pipeline.lensUniforms);
   const healthUi = createHealthUI(CONFIG, { onChange: saveConfig });
   healthUi.render();
+  const hazardZones = createDamageZones(scene, CONFIG);
+  hazardZones.setVisible(CONFIG.damageZones?.showMarkers !== false);
+  const rendererSize = new THREE.Vector2();
   const physics = A.jolt ? buildPhysicsDemo(scene, A.jolt, CONFIG, B) : null;
   if (A.jolt) A.jolt.addScene(scene);   // after every physics mesh exists
 
@@ -467,6 +471,10 @@ async function boot() {
   fhp.add({ fractureLeg: () => { inflictWound(CONFIG, 'r_leg', 'laceration', { fracture: true, bleeding: true }); healthUi.render(); saveConfig(); } }, 'fractureLeg').name('Test: fracture R leg');
   fhp.add({ healAll: () => { CONFIG.health.overall = 100; CONFIG.health.parts = defaultHealthParts(); healthUi.say('Cleared wounds.'); healthUi.render(); saveConfig(); } }, 'healAll').name('Reset all wounds');
   fhp.add({ openPanel: () => { CONFIG.health.panelOpen = true; healthUi.render(); } }, 'openPanel').name('Open health panel');
+  if (CONFIG.damageZones) {
+    on(fhp.add(CONFIG.damageZones, 'enabled').name('Hazard zones on'));
+    on(fhp.add(CONFIG.damageZones, 'showMarkers').name('Show zone markers'), (v) => hazardZones.setVisible(v));
+  }
 
   const fx = gui.addFolder('Display');
   on(fx.add(CONFIG, 'hud').name('Show HUD (U)'));
@@ -505,6 +513,14 @@ async function boot() {
     applyScene();
     const walkMul = CONFIG.health?.enabled ? getWalkMultiplier(CONFIG) : 1;
     updateHealth(CONFIG, dt);
+    healthUi.tickToast(dt);
+    renderer.getSize(rendererSize);
+    hazardZones.update(dt, player.position, CONFIG, camera, rendererSize, ({ zone, part }) => {
+      healthUi.toast(`${zone.label} — ${partMeta(part).label}`);
+      CONFIG.health.panelOpen = true;
+      healthUi.render();
+      saveConfig();
+    });
     player.update(dt, keys, rig.mode, camera, orbit.getAzimuthalAngle(), walkMul);
     rig.update(dt, player.position);
     if (CONFIG.camera.cutaway && rig.mode === 'iso') rig.cutaway(dt, world.cutaway, player.position);
@@ -570,7 +586,8 @@ async function boot() {
   // Everything is reachable from the console: window.SHOWCASE.CONFIG, .player, .lab, .rebake(), ...
   window.SHOWCASE = {
     CONFIG, renderer, scene, camera, orbit, world, lighting: L, player, crowd, lab, shafts, pipeline,
-    physics, rig, glow, playerLens, quality, rebake, applyProbeBake, clearProbeBake, healthUi, applyBandage, inflictWound,
+    physics, rig, glow, playerLens, quality, rebake, applyProbeBake, clearProbeBake, healthUi, hazardZones,
+    applyBandage, inflictWound,
   };
 }
 

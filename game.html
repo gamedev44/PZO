@@ -40,77 +40,171 @@
     }
     #hud.hidden { display: none; }
 
+    #health-fab {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 7;
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      border: 1px solid var(--line);
+      background: rgba(14, 20, 11, 0.9);
+      color: var(--mist);
+      font: 700 14px 'Instrument Sans', system-ui, sans-serif;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+    }
+    #health-fab::before { content: '♥'; display: block; font-size: 11px; color: var(--dim); margin-bottom: -2px; }
+    #health-fab.hurt { border-color: var(--amber); color: var(--amber); }
+    #health-fab.critical { border-color: #e85; animation: health-pulse 1s ease infinite; }
+    #health-fab.panel-open { opacity: 0; pointer-events: none; }
+    @keyframes health-pulse { 50% { box-shadow: 0 0 0 4px rgba(232, 90, 74, 0.25); } }
+
+    #health-toast {
+      position: fixed;
+      top: 72px;
+      right: 16px;
+      z-index: 8;
+      max-width: min(300px, calc(100vw - 32px));
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(20, 12, 10, 0.92);
+      border: 1px solid rgba(242, 180, 91, 0.45);
+      color: var(--mist);
+      font-size: 13px;
+      opacity: 0;
+      transform: translateY(-8px);
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+    }
+    #health-toast.show { opacity: 1; transform: translateY(0); }
+
+    .zone-marker-label {
+      position: fixed;
+      left: 0;
+      top: 0;
+      z-index: 4;
+      pointer-events: none;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font: 600 11px 'Instrument Sans', system-ui, sans-serif;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+      color: #ffe8d8;
+      background: rgba(120, 28, 20, 0.82);
+      border: 1px solid rgba(255, 180, 140, 0.45);
+      opacity: 0;
+    }
+    .zone-marker-label.active {
+      background: rgba(180, 40, 28, 0.92);
+      box-shadow: 0 0 12px rgba(255, 90, 60, 0.45);
+    }
+
     #health-panel {
       position: fixed;
       top: 16px;
       right: 16px;
       z-index: 6;
-      width: min(320px, calc(100vw - 32px));
-      padding: 14px 16px;
-      background: rgba(14, 20, 11, 0.88);
+      width: min(360px, calc(100vw - 32px));
+      max-height: calc(100vh - 32px);
+      overflow: auto;
+      padding: 16px;
+      background: linear-gradient(165deg, rgba(18, 24, 14, 0.96), rgba(10, 14, 9, 0.94));
       border: 1px solid var(--line);
-      border-radius: 12px;
-      backdrop-filter: blur(8px);
-      font-size: 13px;
+      border-radius: 16px;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 16px 40px rgba(0,0,0,0.45);
     }
     #health-panel.hidden { display: none; }
-    #health-panel h2 { margin: 0 0 8px; font: 700 17px/1.2 'Fraunces', Georgia, serif; }
-  .health-bar {
-      height: 10px;
-      background: rgba(0,0,0,0.35);
-      border-radius: 6px;
+    .health-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+    .health-head h2 { margin: 0; font: 700 20px/1.15 'Fraunces', Georgia, serif; }
+    #health-wound-count {
+      font: 600 11px 'Instrument Sans', system-ui, sans-serif;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(106, 153, 120, 0.2);
+      color: #9fd4ad;
+      border: 1px solid rgba(106, 153, 120, 0.35);
+    }
+    .health-bar {
+      height: 12px;
+      background: rgba(0,0,0,0.4);
+      border-radius: 999px;
       overflow: hidden;
-      margin: 8px 0;
+      margin: 6px 0 12px;
     }
     #health-bar-fill {
       height: 100%;
       width: 100%;
-      background: linear-gradient(90deg, #c44, var(--amber) 55%, #8c4);
-      transition: width 0.2s ease;
+      background: linear-gradient(90deg, #c44, var(--amber) 50%, #7cb86a);
+      transition: width 0.25s ease;
     }
-    #health-body-map {
-      display: grid;
-      grid-template-columns: 1fr 1fr 1fr;
-      grid-template-rows: repeat(5, 36px);
-      gap: 6px;
-      margin: 12px 0;
-    }
-    .health-part {
-      font: 600 11px 'Instrument Sans', system-ui, sans-serif;
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      background: rgba(230, 238, 225, 0.06);
-      color: var(--mist);
+    #health-bar-fill.critical { background: linear-gradient(90deg, #a20, #e44); }
+    #health-bar-text { font-size: 12px; color: var(--dim); }
+
+    .health-grid { display: grid; grid-template-columns: 130px 1fr; gap: 12px; }
+    #health-silhouette { width: 100%; height: auto; }
+    #health-silhouette [data-part] {
+      fill: rgba(230, 238, 225, 0.12);
+      stroke: rgba(230, 238, 225, 0.35);
+      stroke-width: 1.2;
       cursor: pointer;
+      transition: fill 0.15s, stroke 0.15s;
     }
-    .health-part.hurt { border-color: var(--amber); color: var(--amber); }
-    .health-part.bad { background: rgba(196, 68, 68, 0.25); }
-    .health-part.bandaged { border-color: #6a9; }
-    .health-part.selected { outline: 2px solid var(--mist); }
-    #health-detail { min-height: 52px; color: var(--dim); line-height: 1.45; }
-    #health-detail .dim { font-size: 12px; }
-    #health-inventory {
-      margin: 6px 0;
+    #health-silhouette [data-part]:hover { fill: rgba(242, 180, 91, 0.22); }
+    #health-silhouette [data-part].hurt { fill: rgba(232, 90, 74, 0.35); stroke: var(--amber); }
+    #health-silhouette [data-part].bad { fill: rgba(180, 40, 28, 0.55); }
+    #health-silhouette [data-part].bandaged { stroke: #7dca9a; }
+    #health-silhouette [data-part].selected { stroke: #fff; stroke-width: 2; }
+
+    #health-part-list { display: flex; flex-direction: column; gap: 4px; max-height: 200px; overflow: auto; }
+    .health-row {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      text-align: left;
       padding: 6px 8px;
       border-radius: 8px;
-      background: rgba(0,0,0,0.25);
+      border: 1px solid transparent;
+      background: rgba(255,255,255,0.03);
+      color: var(--dim);
+      cursor: pointer;
+      font: 500 12px 'Instrument Sans', system-ui, sans-serif;
+    }
+    .health-row .name { color: var(--mist); font-weight: 600; }
+    .health-row.selected { border-color: var(--line); background: rgba(242, 180, 91, 0.1); }
+
+    #health-inventory {
+      margin: 12px 0 8px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(0,0,0,0.28);
+      border: 1px dashed rgba(242, 180, 91, 0.35);
       cursor: pointer;
       user-select: none;
+      font-size: 13px;
     }
-    #health-inventory:hover { border: 1px solid var(--line); margin: 5px 0; }
-    #health-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    #health-inventory .inv-count { color: var(--amber); font-weight: 700; }
+
+    #health-detail h3 { margin: 0 0 4px; font-size: 15px; color: var(--mist); }
+    #health-detail p { margin: 0 0 4px; color: var(--dim); font-size: 12px; line-height: 1.45; }
+    #health-detail .meta { font-size: 11px; opacity: 0.85; }
+
+    #health-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
     #health-actions button {
       font: 600 12px 'Instrument Sans', system-ui, sans-serif;
-      padding: 6px 10px;
-      border-radius: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
       border: 1px solid var(--line);
-      background: rgba(242, 180, 91, 0.15);
+      background: rgba(242, 180, 91, 0.12);
       color: var(--mist);
       cursor: pointer;
     }
     #health-actions button:hover { background: rgba(242, 180, 91, 0.28); }
-    #health-log { margin-top: 8px; font-size: 12px; color: var(--amber); min-height: 1.2em; }
-    #health-hint { font-size: 11px; color: var(--dim); margin-top: 6px; }
+    #health-hint { font-size: 11px; color: var(--dim); margin-top: 10px; line-height: 1.4; }
     #hud h1 { margin: 0 0 4px; font: 700 19px/1.15 'Fraunces', Georgia, serif; letter-spacing: -0.01em; }
     #hud .state { color: var(--amber); }
     #hud-note { color: var(--dim); margin-left: 8px; }
@@ -186,19 +280,39 @@
     </div>
   </aside>
 
+  <button type="button" id="health-fab" title="Health (H)">100</button>
+  <div id="health-toast" role="status"></div>
+
   <aside id="health-panel" class="hidden" aria-label="Health panel">
-    <h2>Health</h2>
-    <div id="health-bar-text">100%</div>
+    <div class="health-head">
+      <h2>Health</h2>
+      <span id="health-wound-count">OK</span>
+    </div>
+    <div id="health-bar-text">Overall 100%</div>
     <div class="health-bar"><div id="health-bar-fill"></div></div>
-    <div id="health-inventory" title="Double-click: bandage worst injury">Bandages: 8</div>
-    <div id="health-body-map"></div>
+    <div class="health-grid">
+      <svg id="health-silhouette" viewBox="0 0 100 180" aria-hidden="true">
+        <ellipse data-part="head" cx="50" cy="18" rx="14" ry="16"/>
+        <rect data-part="neck" x="44" y="32" width="12" height="10" rx="3"/>
+        <rect data-part="torso" x="32" y="42" width="36" height="44" rx="6"/>
+        <rect data-part="l_arm" x="14" y="44" width="14" height="36" rx="5"/>
+        <rect data-part="r_arm" x="72" y="44" width="14" height="36" rx="5"/>
+        <rect data-part="l_hand" x="12" y="80" width="16" height="14" rx="4"/>
+        <rect data-part="r_hand" x="72" y="80" width="16" height="14" rx="4"/>
+        <rect data-part="l_leg" x="34" y="88" width="14" height="48" rx="5"/>
+        <rect data-part="r_leg" x="52" y="88" width="14" height="48" rx="5"/>
+      </svg>
+      <div id="health-part-list"></div>
+    </div>
+    <div id="health-inventory" title="Double-click: bandage worst injury">
+      Bandages · <span class="inv-count">8</span> <span style="opacity:0.7">(dbl-click)</span>
+    </div>
     <div id="health-detail"></div>
     <div id="health-actions">
-      <button type="button" id="health-bandage-btn">Bandage (auto / selected)</button>
-      <button type="button" id="health-treat-selected">Bandage selected part</button>
+      <button type="button" id="health-bandage-btn">Bandage best</button>
+      <button type="button" id="health-treat-selected">Bandage selected</button>
     </div>
-    <div id="health-log"></div>
-    <p id="health-hint">Dev panel → Health: add test wounds. Double-click bandage line = PZ-style priority.</p>
+    <p id="health-hint">Walk into red floor zones to take damage. <kbd>H</kbd> toggle · <kbd>B</kbd> bandage.</p>
   </aside>
 
   <script type="importmap">

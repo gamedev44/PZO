@@ -1,15 +1,15 @@
-/** PZ-inspired local health MVP (17-part lite, bandage priority, bleed / infection). */
+/** PZ-inspired local health MVP + UI */
 
 export const BODY_PARTS = [
-  { id: 'head', label: 'Head', row: 0, col: 1, vital: 1.2 },
-  { id: 'neck', label: 'Neck', row: 1, col: 1, vital: 3.5, bleedMult: 3 },
-  { id: 'torso', label: 'Torso', row: 2, col: 1, vital: 1 },
-  { id: 'l_arm', label: 'L. upper arm', row: 2, col: 0, vital: 0.85 },
-  { id: 'r_arm', label: 'R. upper arm', row: 2, col: 2, vital: 0.85 },
-  { id: 'l_hand', label: 'L. hand', row: 3, col: 0, vital: 0.7 },
-  { id: 'r_hand', label: 'R. hand', row: 3, col: 2, vital: 0.7 },
-  { id: 'l_leg', label: 'L. leg', row: 4, col: 0, vital: 1, move: true },
-  { id: 'r_leg', label: 'R. leg', row: 4, col: 2, vital: 1, move: true },
+  { id: 'head', label: 'Head', svg: 'head', vital: 1.2 },
+  { id: 'neck', label: 'Neck', svg: 'neck', vital: 3.5, bleedMult: 3 },
+  { id: 'torso', label: 'Torso', svg: 'torso', vital: 1 },
+  { id: 'l_arm', label: 'L. arm', svg: 'l_arm', vital: 0.85 },
+  { id: 'r_arm', label: 'R. arm', svg: 'r_arm', vital: 0.85 },
+  { id: 'l_hand', label: 'L. hand', svg: 'l_hand', vital: 0.7 },
+  { id: 'r_hand', label: 'R. hand', svg: 'r_hand', vital: 0.7 },
+  { id: 'l_leg', label: 'L. leg', svg: 'l_leg', vital: 1, move: true },
+  { id: 'r_leg', label: 'R. leg', svg: 'r_leg', vital: 1, move: true },
 ];
 
 const INJURY = {
@@ -20,14 +20,7 @@ const INJURY = {
 };
 
 function emptyPart() {
-  return {
-    injury: null,
-    bleeding: false,
-    bandaged: false,
-    bandageDirty: false,
-    infected: false,
-    fracture: false,
-  };
+  return { injury: null, bleeding: false, bandaged: false, bandageDirty: false, infected: false, fracture: false };
 }
 
 export function defaultHealthParts() {
@@ -36,25 +29,28 @@ export function defaultHealthParts() {
   return parts;
 }
 
-function partMeta(id) {
+export function partMeta(id) {
   return BODY_PARTS.find((p) => p.id === id) || BODY_PARTS[2];
 }
 
 export function ensureHealthConfig(cfg) {
   if (!cfg.health) {
-    cfg.health = {
-      enabled: true,
-      panelOpen: false,
-      overall: 100,
-      inventory: { bandage: 8 },
-      parts: defaultHealthParts(),
-    };
+    cfg.health = { enabled: true, panelOpen: false, overall: 100, inventory: { bandage: 8 }, parts: defaultHealthParts() };
   }
   if (!cfg.health.parts) cfg.health.parts = defaultHealthParts();
   for (const p of BODY_PARTS) {
     if (!cfg.health.parts[p.id]) cfg.health.parts[p.id] = emptyPart();
   }
   if (!cfg.health.inventory) cfg.health.inventory = { bandage: 8 };
+}
+
+export function countActiveWounds(cfg) {
+  let n = 0;
+  for (const p of BODY_PARTS) {
+    const part = cfg.health.parts[p.id];
+    if (part.injury || part.bleeding || part.fracture || part.infected) n++;
+  }
+  return n;
 }
 
 export function partDamageRate(part, meta) {
@@ -81,10 +77,7 @@ export function pickBandageTarget(cfg) {
     if (!part.injury && !part.bleeding) continue;
     if (part.bandaged && !part.bleeding && !part.bandageDirty) continue;
     const r = partDamageRate(part, p);
-    if (r > bestRate) {
-      bestRate = r;
-      best = p.id;
-    }
+    if (r > bestRate) { bestRate = r; best = p.id; }
   }
   return best;
 }
@@ -134,105 +127,68 @@ export function updateHealth(cfg, dt) {
   if (!cfg.health?.enabled) return;
   let loss = 0;
   for (const p of BODY_PARTS) {
-    const part = cfg.health.parts[p.id];
-    loss += partDamageRate(part, p) * dt;
+    loss += partDamageRate(cfg.health.parts[p.id], p) * dt;
   }
   cfg.health.overall = Math.max(0, Math.min(100, cfg.health.overall - loss * 100));
 }
 
+function partSummary(part) {
+  const bits = [];
+  if (!part.injury && !part.fracture && !part.bleeding) return 'Healthy';
+  if (part.injury) bits.push(INJURY[part.injury]?.label || part.injury);
+  if (part.fracture) bits.push('Fracture');
+  if (part.bleeding) bits.push('Bleeding');
+  if (part.infected) bits.push('Infected');
+  if (part.bandaged) bits.push(part.bandageDirty ? 'Dirty bandage' : 'Bandaged');
+  return bits.join(' · ');
+}
+
 export function createHealthUI(cfg, { onChange }) {
   const panel = document.getElementById('health-panel');
+  const fab = document.getElementById('health-fab');
+  const toast = document.getElementById('health-toast');
   const bar = document.getElementById('health-bar-fill');
   const barText = document.getElementById('health-bar-text');
   const inv = document.getElementById('health-inventory');
-  const log = document.getElementById('health-log');
-  const map = document.getElementById('health-body-map');
-  const btnBandage = document.getElementById('health-bandage-btn');
+  const woundBadge = document.getElementById('health-wound-count');
+  const list = document.getElementById('health-part-list');
+  const detail = document.getElementById('health-detail');
   let selected = 'torso';
+  let toastT = 0;
 
   function say(msg) {
-    if (!log) return;
-    log.textContent = msg;
+    if (toast) {
+      toast.textContent = msg;
+      toast.classList.add('show');
+      toastT = 3.2;
+    }
   }
 
-  function renderPartButtons() {
-    if (!map) return;
-    map.replaceChildren();
-    for (const p of BODY_PARTS) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'health-part';
-      b.dataset.part = p.id;
-      b.style.gridRow = p.row + 1;
-      b.style.gridColumn = p.col + 1;
-      b.textContent = p.label.split(' ').pop();
-      b.title = p.label;
-      b.addEventListener('click', () => {
-        selected = p.id;
+  function bindSilhouette() {
+    document.querySelectorAll('#health-silhouette [data-part]').forEach((el) => {
+      el.addEventListener('click', () => {
+        selected = el.dataset.part;
         render();
       });
-      map.appendChild(b);
-    }
-  }
-
-  function partSummary(id) {
-    const part = cfg.health.parts[id];
-    const bits = [];
-    if (!part.injury && !part.fracture && !part.bleeding) return 'Healthy';
-    if (part.injury) bits.push(INJURY[part.injury]?.label || part.injury);
-    if (part.fracture) bits.push('Fracture');
-    if (part.bleeding) bits.push('Bleeding');
-    if (part.infected) bits.push('Infected');
-    if (part.bandaged) bits.push(part.bandageDirty ? 'Dirty bandage' : 'Bandaged');
-    return bits.join(' · ');
-  }
-
-  function render() {
-    if (!cfg.health) return;
-    const o = cfg.health.overall;
-    if (bar) bar.style.width = `${o}%`;
-    if (barText) barText.textContent = `${o.toFixed(0)}%`;
-    if (inv) {
-      inv.textContent = `Bandages: ${cfg.health.inventory.bandage ?? 0}`;
-      inv.ondblclick = () => {
-        const r = applyBandage(cfg);
-        say(r.ok ? `Bandaged ${r.label}.` : r.reason);
-        onChange?.();
-        render();
-      };
-    }
-    if (map) {
-      for (const el of map.querySelectorAll('.health-part')) {
-        const id = el.dataset.part;
-        const part = cfg.health.parts[id];
-        const rate = partDamageRate(part, partMeta(id));
-        el.classList.toggle('selected', id === selected);
-        el.classList.toggle('hurt', !!(part.injury || part.bleeding || part.fracture));
-        el.classList.toggle('bad', rate > 0.15);
-        el.classList.toggle('bandaged', part.bandaged);
-      }
-    }
-    const detail = document.getElementById('health-detail');
-    if (detail) {
-      const p = partMeta(selected);
-      const part = cfg.health.parts[selected];
-      const rate = partDamageRate(part, p);
-      detail.innerHTML = `<strong>${p.label}</strong><br>${partSummary(selected)}<br>`
-        + `<span class="dim">Damage rate: ${rate.toFixed(3)}/s</span>`;
-    }
-    panel?.classList.toggle('hidden', !cfg.health.panelOpen);
-  }
-
-  renderPartButtons();
-  if (btnBandage) {
-    btnBandage.addEventListener('click', () => {
-      let r = applyBandage(cfg, selected);
-      if (!r.ok) r = applyBandage(cfg);
-      say(r.ok ? `Bandaged ${r.label}${r.partId === selected ? '' : ' (auto priority)'}.` : r.reason);
-      onChange?.();
-      render();
     });
   }
+  bindSilhouette();
+
+  if (fab) {
+    fab.addEventListener('click', () => {
+      cfg.health.panelOpen = !cfg.health.panelOpen;
+      render();
+      onChange?.();
+    });
+  }
+
+  document.getElementById('health-bandage-btn')?.addEventListener('click', () => {
+    let r = applyBandage(cfg, selected);
+    if (!r.ok) r = applyBandage(cfg);
+    say(r.ok ? `Bandaged ${r.label}.` : r.reason);
+    onChange?.();
+    render();
+  });
 
   document.getElementById('health-treat-selected')?.addEventListener('click', () => {
     const r = applyBandage(cfg, selected);
@@ -240,6 +196,76 @@ export function createHealthUI(cfg, { onChange }) {
     onChange?.();
     render();
   });
+
+  if (inv) {
+    inv.addEventListener('dblclick', () => {
+      const r = applyBandage(cfg);
+      say(r.ok ? `Bandaged ${r.label} (priority).` : r.reason);
+      onChange?.();
+      render();
+    });
+  }
+
+  function render() {
+    if (!cfg.health) return;
+    const o = cfg.health.overall;
+    const wounds = countActiveWounds(cfg);
+    if (bar) {
+      bar.style.width = `${o}%`;
+      bar.classList.toggle('critical', o < 35);
+    }
+    if (barText) barText.textContent = `${o.toFixed(0)}%`;
+    if (fab) {
+      fab.textContent = `${o.toFixed(0)}`;
+      fab.classList.toggle('hurt', wounds > 0 || o < 99);
+      fab.classList.toggle('critical', o < 35);
+    }
+    if (woundBadge) woundBadge.textContent = wounds ? `${wounds} wound${wounds > 1 ? 's' : ''}` : 'OK';
+    if (inv) {
+      inv.querySelector('.inv-count').textContent = cfg.health.inventory.bandage ?? 0;
+    }
+
+    document.querySelectorAll('#health-silhouette [data-part]').forEach((el) => {
+      const id = el.dataset.part;
+      const part = cfg.health.parts[id];
+      const rate = partDamageRate(part, partMeta(id));
+      el.classList.toggle('selected', id === selected);
+      el.classList.toggle('hurt', !!(part.injury || part.bleeding || part.fracture));
+      el.classList.toggle('bad', rate > 0.12);
+      el.classList.toggle('bandaged', part.bandaged);
+    });
+
+    if (list) {
+      list.replaceChildren();
+      for (const p of BODY_PARTS) {
+        const part = cfg.health.parts[p.id];
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'health-row';
+        if (p.id === selected) row.classList.add('selected');
+        const status = partSummary(part);
+        row.innerHTML = `<span class="name">${p.label}</span><span class="status">${status}</span>`;
+        row.addEventListener('click', () => { selected = p.id; render(); });
+        list.appendChild(row);
+      }
+    }
+
+    if (detail) {
+      const p = partMeta(selected);
+      const part = cfg.health.parts[selected];
+      detail.innerHTML = `<h3>${p.label}</h3><p>${partSummary(part)}</p>`
+        + `<p class="meta">Loss ${partDamageRate(part, p).toFixed(3)}/s · Double-click bandages for worst part</p>`;
+    }
+
+    panel?.classList.toggle('hidden', !cfg.health.panelOpen);
+    fab?.classList.toggle('panel-open', !!cfg.health.panelOpen);
+  }
+
+  function tickToast(dt) {
+    if (toastT <= 0) return;
+    toastT -= dt;
+    if (toastT <= 0) toast?.classList.remove('show');
+  }
 
   return {
     toggle() {
@@ -249,5 +275,7 @@ export function createHealthUI(cfg, { onChange }) {
     },
     render,
     say,
+    toast: say,
+    tickToast,
   };
 }

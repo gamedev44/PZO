@@ -64,7 +64,7 @@ export const LAUNCHER_OPTION_DEFAULTS = {
 };
 
 // Bump when preset budgets change so saved configs pick up new high-perf numbers.
-export const BUILD_VERSION = 18;
+export const BUILD_VERSION = 19;
 
 export const GODRAY_WINDOW_SETS = {
   'front-right': (w) => w.side === 'front' && w.x >= 2,
@@ -199,6 +199,56 @@ export const CONFIG = {
     overall: 100,
     inventory: { bandage: 8 },
     parts: null,
+  },
+
+  damageZones: {
+    enabled: true,
+    showMarkers: true,
+    zones: [
+      {
+        id: 'glass',
+        label: 'Broken glass',
+        x: 5.4,
+        z: 0.4,
+        hw: 1.15,
+        hd: 0.95,
+        injury: 'laceration',
+        part: 'r_leg',
+        bleeding: true,
+        interval: 2.6,
+        hp: 7,
+        color: 0xe84a3a,
+      },
+      {
+        id: 'spores',
+        label: 'Spore vent',
+        x: -5.2,
+        z: -1.9,
+        hw: 1.05,
+        hd: 1.05,
+        injury: 'bite',
+        part: 'l_hand',
+        bleeding: false,
+        infected: true,
+        interval: 3.2,
+        hp: 5,
+        color: 0xb84ac8,
+      },
+      {
+        id: 'collapse',
+        label: 'Loose debris',
+        x: -1.2,
+        z: 2.6,
+        hw: 0.9,
+        hd: 0.75,
+        injury: 'deep',
+        part: 'torso',
+        bleeding: true,
+        interval: 3.5,
+        hp: 9,
+        color: 0xd4842a,
+      },
+    ],
   },
 
   /** Adaptive internal resolution — targets CONFIG.perf.targetFps (default 150 on High). */
