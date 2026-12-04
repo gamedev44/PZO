@@ -740,11 +740,11 @@ async function boot() {
     pipeline.syncPixelFromConfig?.(px);
   };
   on(fpx.add(CONFIG.pixelate, 'enabled').name('Pixelate on'), () => { toggleSnapCtrls(); syncPixelGui(); });
-  on(fpx.add(CONFIG.pixelate, 'pixelSize', 1, 16, 1).name('Pixel size'), syncPixelGui);
+  on(fpx.add(CONFIG.pixelate, 'pixelSize', 1, 8, 1).name('Pixel size'), syncPixelGui);
   on(fpx.add(CONFIG.pixelate, 'dynamicPixelSize').name('Zoom-based pixel size'), syncPixelGui);
-  on(fpx.add(CONFIG.pixelate, 'pixelSizeNear', 1, 8, 1).name('Pixel size (close)'), syncPixelGui);
-  on(fpx.add(CONFIG.pixelate, 'pixelSizeFarMin', 2, 8, 1).name('Pixel size far (min)'), syncPixelGui);
-  on(fpx.add(CONFIG.pixelate, 'pixelSizeFarMax', 2, 12, 1).name('Pixel size far (max)'), syncPixelGui);
+  on(fpx.add(CONFIG.pixelate, 'pixelSizeNear', 1, 4, 1).name('Pixel size (close)'), syncPixelGui);
+  on(fpx.add(CONFIG.pixelate, 'pixelSizeFarMin', 2, 4, 1).name('Pixel size far (min)'), syncPixelGui);
+  on(fpx.add(CONFIG.pixelate, 'pixelSizeFarMax', 2, 6, 1).name('Pixel size far (max)'), syncPixelGui);
   on(fpx.add(CONFIG.pixelate, 'normalEdgeStrength', 0, 2, 0.05).name('Normal edge strength'), syncPixelGui);
   on(fpx.add(CONFIG.pixelate, 'depthEdgeStrength', 0, 1, 0.05).name('Depth edge strength'), syncPixelGui);
   const fps = fpx.addFolder('Pixel snapping');
