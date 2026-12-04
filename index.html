@@ -11,6 +11,7 @@
 
   <meta charset="UTF-8" />
   <title>PZO — Launcher</title>
+  <!-- deploy-marker: game.html (not rickroll) -->
   <style>
     html, body {
       margin: 0;
@@ -228,7 +229,7 @@
 
     function startGame() {
       readOptionsIntoConfig();
-      window.location.assign(new URL("game.html", window.location.href));
+      window.location.href = new URL("./game.html", window.location.href).href;
     }
 
     function toggleOptions() {
