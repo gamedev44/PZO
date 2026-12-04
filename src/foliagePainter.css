@@ -1,0 +1,101 @@
+#pzo-foliage-painter {
+  position: fixed;
+  z-index: 24;
+  width: min(300px, calc(100vw - 32px));
+  max-height: min(72vh, 640px);
+  overflow: auto;
+  padding: 12px 14px 14px;
+  background: rgba(14, 20, 11, 0.92);
+  border: 1px solid rgba(230, 238, 225, 0.16);
+  border-radius: 12px;
+  color: #e6eee1;
+  font: 13px/1.45 'Instrument Sans', system-ui, sans-serif;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+#pzo-foliage-painter.hidden { display: none; }
+#pzo-foliage-painter header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+#pzo-foliage-painter header button {
+  border: 0;
+  background: transparent;
+  color: #a3b49a;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.fp-section { margin-bottom: 12px; }
+.fp-label {
+  display: block;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #a3b49a;
+  margin-bottom: 6px;
+}
+.fp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.fp-row span { flex: 1; font-size: 12px; }
+.fp-row input[type="color"] {
+  width: 42px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid rgba(230, 238, 225, 0.2);
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+.fp-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fp-toolbar button {
+  flex: 1;
+  min-width: 72px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(230, 238, 225, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+.fp-toolbar button.active {
+  border-color: #f2b45b;
+  background: rgba(242, 180, 91, 0.16);
+}
+.fp-actions button {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(230, 238, 225, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+.fp-actions button.primary {
+  border-color: rgba(242, 180, 91, 0.45);
+  background: rgba(242, 180, 91, 0.12);
+}
+.fp-hint {
+  margin: 10px 0 0;
+  font-size: 11px;
+  color: #8a9a82;
+  line-height: 1.35;
+}
+.fp-row input[type="range"] { flex: 1.4; }

@@ -128,7 +128,10 @@ export function buildRoom(scene, { diffuse, normal, cfg, B }) {
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(50, 50), floorMat);
   floor.rotation.x = -PI / 2;
   floor.receiveShadow = true;
+  floor.name = 'GreenhouseFloor';
   scene.add(floor);
+  world.ground = floor;
+  world.walkSurfaces = [floor];
 
   // Walls. The left and right walls keep the probe example's red and blue bleed colours.
   plane(16, 5, wallMat(), 0, 2.5, -4, 0);
@@ -272,5 +275,11 @@ export function buildRoom(scene, { diffuse, normal, cfg, B }) {
     rightMat.color.set(c.room.rightWall);
   };
   world.paint(cfg);
+  world.editables = [
+    { id: 'specimen_table', label: 'Specimen table', object: world.tableTop },
+    { id: 'gold_sphere', label: 'Gold sphere', object: gold },
+    { id: 'torus_knot', label: 'Torus knot', object: world.knot },
+    { id: 'sculpture', label: 'Cone sculpture', object: sculpture },
+  ];
   return world;
 }

@@ -37,7 +37,7 @@ export class ShaftLightingModel extends THREE.LightingModel {
 export function buildLighting(scene, B, cfg) {
   const L = {
     travel: sunTravel(cfg.sun.elevation, cfg.sun.azimuth),
-    probes: { left: null, right: null, helperL: null, helperR: null },
+    probes: { left: null, right: null, helperL: null, helperR: null, streamer: null },
   };
 
   // Key light and shadow frustum, as in the walk example: both follow the player.
@@ -89,6 +89,49 @@ export function buildLighting(scene, B, cfg) {
   return L;
 }
 
+const SPORE_PALETTE_STREET = ['#ffe8b8', '#ffd88a', '#fff0cc'];
+
+function makeSporePoint(parent, hex, { street = false } = {}) {
+  const p = new THREE.PointLight(hex, 0, street ? 10 : 6, street ? 1.75 : 1.85);
+  if (street) {
+    const bulb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.09, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xfff3c9, transparent: true, opacity: 0.92 }),
+    );
+    p.add(bulb);
+  } else {
+    p.add(
+      new THREE.Mesh(
+        new THREE.SphereGeometry(0.035, 10, 6),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(3) }),
+      ),
+    );
+    parent.add(p);
+  }
+  p.position.set(0, 0, 0);
+  p.layers.enable(1);
+  return p;
+}
+
+/** Neighborhood: parent glow/spore lights to each lamp head mount (moves with the pole). */
+export function mountSporesOnStreetLamps(L, scene, mounts) {
+  if (!mounts?.length) return;
+  for (const p of L.spores) {
+    p.removeFromParent();
+    if (p.parent === scene) scene.remove(p);
+  }
+  L.streetLampMounts = mounts;
+  L.streetLampAnchors = null;
+  L.spores = mounts.map((mount, i) => {
+    const hex = SPORE_PALETTE_STREET[i % SPORE_PALETTE_STREET.length];
+    const p = makeSporePoint(mount, hex, { street: true });
+    mount.add(p);
+    return p;
+  });
+  L.glowLights = lights(L.spores).context({ lightingModel: new GlowLightingModel(L.glowAlbedo) });
+  L.glowMat.lightsNode = L.glowLights;
+}
+
 /** Player lens pass uses camera layer 1; lights must match or the character renders black. */
 export function enableLensLightLayers(scene, L) {
   scene.traverse((o) => {
@@ -100,8 +143,13 @@ export function enableLensLightLayers(scene, L) {
   }
 }
 
+function glowCenterOf(world) {
+  return world?.glowCenter ?? GLOW_CENTER;
+}
+
 export function buildGlowPatch(scene, world, L, B) {
-  const spots = scatterSpots(world, B.glow, { x: GLOW_CENTER.x, z: GLOW_CENTER.z, radius: 1.3 });
+  const gc = glowCenterOf(world);
+  const spots = scatterSpots(world, B.glow, { x: gc.x, z: gc.z, radius: world?.glowRadius ?? 1.3 });
   const geo = new THREE.ConeGeometry(0.06, 1, 5);
   geo.translate(0, 0.5, 0);
   const mesh = instanceSpots(spots, geo, L.glowMat, { sMin: 0.6, sMax: 1.2, palette: ['#2f7a4b', '#3f9a5e', '#5fc27a'] });
@@ -125,7 +173,8 @@ export function updateSun(L, cfg) {
 }
 
 // Per-frame lighting state: live colours and intensities, spore orbits, probe visibility.
-export function updateLighting(L, cfg, t) {
+export function updateLighting(L, cfg, t, glowCenter) {
+  const gc = glowCenter ?? L.glowCenter ?? GLOW_CENTER;
   updateSun(L, cfg);
   L.sun.color.set(cfg.sun.color);
   L.sun.intensity = cfg.sun.intensity;
@@ -140,23 +189,45 @@ export function updateLighting(L, cfg, t) {
   L.cool.intensity = cfg.lamps.ceiling;
 
   const on = cfg.glow.enabled ? 1 : 0;
-  const R = cfg.glow.radius;
-  L.spores.forEach((p, i) => {
-    const a = t * cfg.glow.speed + i * 2.094;
-    p.position.set(GLOW_CENTER.x + Math.cos(a) * R * 0.6, 0.9 + Math.sin(t * 0.9 + i * 1.7) * 0.35, GLOW_CENTER.z + Math.sin(a) * R * 0.6);
-    p.intensity = cfg.glow.intensity * on;
-  });
+  if (L.streetLampMounts?.length) {
+    L.spores.forEach((p, i) => {
+      const flick = 1 + Math.sin(t * 2.4 + i * 0.9) * 0.04;
+      const glowMul = cfg.glow.intensity * on * flick;
+      p.intensity = 1.1 * glowMul + 6 * on;
+      const mount = L.streetLampMounts[i];
+      if (mount) {
+        const street = mount.children.find((c) => c.isPointLight && c !== p);
+        if (street) {
+          if (street.userData?.editorLampIntensity != null) {
+            street.intensity = street.userData.editorLampIntensity;
+          } else {
+            street.intensity = 8 + 3 * on;
+          }
+          if (street.userData?.editorLampDistance != null) {
+            street.distance = street.userData.editorLampDistance;
+          }
+        }
+      }
+    });
+  } else {
+    const R = cfg.glow.radius;
+    L.spores.forEach((p, i) => {
+      const ang = t * cfg.glow.speed + i * 2.094;
+      p.position.set(gc.x + Math.cos(ang) * R * 0.6, 0.9 + Math.sin(t * 0.9 + i * 1.7) * 0.35, gc.z + Math.sin(ang) * R * 0.6);
+      p.intensity = cfg.glow.intensity * on;
+    });
+  }
 
   const P = L.probes;
-  if (P.left) {
+  if (P.streamer) {
+    P.streamer.applyConfig(cfg);
+  } else if (P.left) {
     P.left.visible = cfg.probes.gi;
-    P.right.visible = cfg.probes.gi;
+    if (P.right) P.right.visible = cfg.probes.gi;
     P.left.intensity = cfg.probes.intensity;
-    P.right.intensity = cfg.probes.intensity;
-  }
-  if (P.helperL) {
-    P.helperL.visible = cfg.probes.helper && cfg.probes.gi;
-    P.helperR.visible = cfg.probes.helper && cfg.probes.gi;
+    if (P.right) P.right.intensity = cfg.probes.intensity;
+    if (P.helperL) P.helperL.visible = cfg.probes.helper && cfg.probes.gi;
+    if (P.helperR) P.helperR.visible = cfg.probes.helper && cfg.probes.gi;
   }
 }
 
@@ -174,6 +245,62 @@ export function disposeProbes(L, scene) {
 // Light probe bake, following the light probe example: remove, bake each bounce, re-add after
 // the direct pass so later bounces see the other wing through the doorway. Heavy, moving
 // objects (crowd, lab, shafts) are hidden during the capture and restored afterwards.
+/** Single grid filling the level (no streaming / no runtime rebake). */
+export async function bakeGlobalProbe(L, renderer, scene, cfg, layout, hide = []) {
+  const P = L.probes;
+  if (P.streamer) return false;
+  const hidden = hide.filter((o) => o && o.visible);
+  for (const o of hidden) o.visible = false;
+
+  for (const key of ['left', 'right']) {
+    const v = P[key];
+    if (v) {
+      scene.remove(v);
+      v.dispose();
+      P[key] = null;
+    }
+  }
+  if (P.helperL) P.helperL.visible = false;
+  if (P.helperR) P.helperR.visible = false;
+
+  const [rx, ry, rz] = layout.resolution;
+  const grid = new LightProbeGrid(layout.size.x, layout.size.y, layout.size.z, rx, ry, rz);
+  grid.position.copy(layout.position);
+  grid.intensity = cfg.probes.intensity;
+  grid.priority = 10;
+
+  const cubemap = cfg.probes.cubemap ?? 16;
+  const far = layout.bakeFar ?? cfg.probes.bakeFar ?? 24;
+  const bounces = cfg.probes.bounces ?? 1;
+
+  for (let pass = 0; pass <= bounces; pass++) {
+    await grid.bake(renderer, scene, {
+      cubemapSize: cubemap,
+      near: 0.1,
+      far,
+      pass,
+    });
+    if (pass === 0) scene.add(grid);
+  }
+
+  P.left = grid;
+  P.right = null;
+  P.left.visible = cfg.probes.gi;
+
+  if (!P.helperL) {
+    P.helperL = new LightProbeGridHelper(P.left);
+    scene.add(P.helperL);
+    P.helperR = null;
+  } else {
+    P.helperL.probes = P.left;
+    P.helperL.update();
+  }
+  P.helperL.visible = cfg.probes.helper && cfg.probes.gi;
+
+  for (const o of hidden) o.visible = true;
+  return true;
+}
+
 export async function bakeProbes(L, renderer, scene, cfg, hide = []) {
   const P = L.probes;
   const res = cfg.probes.resolution;
@@ -190,9 +317,11 @@ export async function bakeProbes(L, renderer, scene, cfg, hide = []) {
   if (P.helperR) P.helperR.visible = false;
 
   P.left = new LightProbeGrid(8, 5, 8, res, res, res);
-  P.left.position.set(-4, 2.5, 0);
+  const lp = L.probeLeftPos ?? new THREE.Vector3(-4, 2.5, 0);
+  const rp = L.probeRightPos ?? new THREE.Vector3(4, 2.5, 0);
+  P.left.position.copy(lp);
   P.right = new LightProbeGrid(8, 5, 8, res, res, res);
-  P.right.position.set(4, 2.5, 0);
+  P.right.position.copy(rp);
   P.left.intensity = cfg.probes.intensity;
   P.right.intensity = cfg.probes.intensity;
 

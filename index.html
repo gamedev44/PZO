@@ -130,7 +130,8 @@
       <img src="https://cdn2.steamgriddb.com/logo_thumb/793d06f888dd5b48a08610675de866ac.png" alt="Logo">
     </div>
 
-    <div class="button start" onclick="startGame()">Start Game</div>
+    <div class="button start" id="btnContinue" onclick="continueGame()">Continue</div>
+    <div class="button start" id="btnNewGame" onclick="newGame()" style="background-position:0 0;filter:hue-rotate(-8deg)">New Game</div>
     <div class="button options" onclick="toggleOptions()">Options</div>
     <div class="button quit" onclick="quitGame()">Quit Game</div>
 
@@ -227,10 +228,72 @@
     });
     syncOptionsFromConfig();
 
-    function startGame() {
-      readOptionsIntoConfig();
-      window.location.href = new URL("./game.html", window.location.href).href;
+    function shouldSkipStartup(cfg) {
+      if (cfg?.dev?.skipStartup) return true;
+      return new URLSearchParams(location.search).get("dev") === "1";
     }
+
+    function hasSurvivorSave() {
+      const cfg = loadPzoConfig();
+      return !!cfg.spawn?.ready && !!cfg.character;
+    }
+
+    function hasWorldContinue() {
+      const cfg = loadPzoConfig();
+      return !!cfg.spawn?.worldContinues && !cfg.spawn?.ready;
+    }
+
+    function refreshContinueButton() {
+      const btn = document.getElementById("btnContinue");
+      if (!btn) return;
+      const cfg = loadPzoConfig();
+      if (shouldSkipStartup(cfg)) {
+        btn.style.opacity = "1";
+        btn.style.pointerEvents = "auto";
+        btn.textContent = "Play (dev skip spawn)";
+        return;
+      }
+      const play = hasSurvivorSave();
+      const world = hasWorldContinue();
+      const ok = play || world;
+      btn.style.opacity = ok ? "1" : "0.45";
+      btn.style.pointerEvents = ok ? "auto" : "none";
+      if (play) btn.textContent = "Continue";
+      else if (world) btn.textContent = "Continue (new character, same world)";
+      else btn.textContent = "Continue (no save)";
+    }
+
+    function levelPlayUrl() {
+      return new URL("./game.html", window.location.href).href;
+    }
+
+    function continueGame() {
+      readOptionsIntoConfig();
+      const cfg = loadPzoConfig();
+      if (shouldSkipStartup(cfg)) {
+        window.location.href = levelPlayUrl();
+        return;
+      }
+      if (hasSurvivorSave()) {
+        window.location.href = levelPlayUrl(cfg);
+        return;
+      }
+      if (hasWorldContinue()) {
+        window.location.href = new URL("./spawn.html?continue=1", window.location.href).href;
+      }
+    }
+
+    function newGame() {
+      readOptionsIntoConfig();
+      const cfg = loadPzoConfig();
+      if (shouldSkipStartup(cfg)) {
+        window.location.href = levelPlayUrl();
+        return;
+      }
+      window.location.href = new URL("./spawn.html?new=1", window.location.href).href;
+    }
+
+    refreshContinueButton();
 
     function toggleOptions() {
       const menu = document.getElementById("optionsMenu");

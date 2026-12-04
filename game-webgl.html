@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PZO — WebGL pixel fallback</title>
+  <style>html,body{margin:0;height:100%;overflow:hidden;background:#0b0f14;color:#ccc;font:14px system-ui} #note{position:fixed;left:12px;top:12px;z-index:9;max-width:320px;background:rgba(0,0,0,.55);padding:10px;border-radius:8px}</style>
+</head>
+<body>
+  <div id="note">WebGL lite: RenderPixelatedPass + full pixel snap controls. <a href="./game.html">WebGPU full game</a></div>
+  <div id="app"></div>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+      "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+      "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module" src="src/main-webgl.js"></script>
+</body>
+</html>

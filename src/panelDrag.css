@@ -1,0 +1,31 @@
+.pzo-floating-panel.is-centered {
+  left: 50% !important;
+  top: 50% !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform: translate(-50%, -50%) !important;
+}
+.pzo-floating-panel.is-positioned {
+  right: auto;
+  bottom: auto;
+}
+.pzo-panel-drag-handle {
+  cursor: grab;
+  touch-action: none;
+}
+.pzo-panel-drag-handle.pzo-drag-locked {
+  cursor: default;
+}
+.pzo-floating-panel.is-dragging {
+  z-index: 32;
+}
+.pzo-pin-btn.active {
+  opacity: 1;
+  color: #7dd3fc !important;
+}
+.pzo-pin-btn {
+  opacity: 0.65;
+  font-size: 12px;
+  line-height: 1;
+  padding: 0 4px;
+}

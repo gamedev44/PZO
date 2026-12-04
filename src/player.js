@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { getPlayerCharacter } from './config.js';
+import { measureFootOffset } from './playerGround.js';
 
 function clipsForPreset(gltf, clips) {
   const anims = gltf.animations;
@@ -18,14 +19,19 @@ function clipsForPreset(gltf, clips) {
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
-const WORLD_LIMIT = 24;
+const camRight = new THREE.Vector3();
+const camUp = new THREE.Vector3();
+const camFwd = new THREE.Vector3();
+function worldLimit(cfg) {
+  return cfg.world?.levelId === 'neighborhood' ? 55 : 24;
+}
 
 function unwrap(r) {
   return Math.atan2(Math.sin(r), Math.cos(r));
 }
 
 // Pushes the character circle out of every box and circle collider.
-function resolve(pos, r, col) {
+function resolve(pos, r, col, cfg) {
   for (let pass = 0; pass < 2; pass++) {
     for (const b of col.boxes) {
       const cx = THREE.MathUtils.clamp(pos.x, b.minX, b.maxX);
@@ -63,11 +69,12 @@ function resolve(pos, r, col) {
       pos.z += dz * k;
     }
   }
-  pos.x = THREE.MathUtils.clamp(pos.x, -WORLD_LIMIT, WORLD_LIMIT);
-  pos.z = THREE.MathUtils.clamp(pos.z, -WORLD_LIMIT, WORLD_LIMIT);
+  const lim = worldLimit(cfg);
+  pos.x = THREE.MathUtils.clamp(pos.x, -lim, lim);
+  pos.z = THREE.MathUtils.clamp(pos.z, -lim, lim);
 }
 
-export function createPlayer(scene, gltf, cfg, colliders) {
+export function createPlayer(scene, gltf, cfg, colliders, spawn = null) {
   const preset = getPlayerCharacter();
   const model = gltf.scene;
   const group = new THREE.Group();
@@ -75,7 +82,8 @@ export function createPlayer(scene, gltf, cfg, colliders) {
   model.rotation.y = preset.modelYaw;
   group.rotation.y = preset.groupYaw;
   if (preset.scale !== 1) model.scale.setScalar(preset.scale);
-  group.position.set(-1.6, 0, 0);
+  if (spawn) group.position.set(spawn.x, spawn.y ?? 0, spawn.z);
+  else group.position.set(-1.6, 0, 0);
   scene.add(group);
 
   model.traverse((object) => {
@@ -121,6 +129,7 @@ export function createPlayer(scene, gltf, cfg, colliders) {
     skeleton,
     position: group.position,
     current: 'Idle',
+    footOffset: cfg.player.footOffset ?? measureFootOffset(group),
   };
 
   const ease = new THREE.Vector3();
@@ -160,17 +169,30 @@ export function createPlayer(scene, gltf, cfg, colliders) {
 
     if (player.current !== 'Idle') {
       const speed = (player.current === 'Run' ? cfg.player.runVelocity : cfg.player.walkVelocity) * Math.max(0.2, walkMul);
-      ease.set(key[1], 0, key[0]).multiplyScalar(speed * dt);
-      let angle = Math.atan2(ease.x, ease.z);
-      if (mode === 'follow') {
-        angle = unwrap(angle + azimuth);
+      let faceAngle;
+      if (mode === 'iso') {
+        camera.matrixWorld.extractBasis(camRight, camUp, camFwd);
+        camUp.set(camUp.x, 0, camUp.z);
+        camRight.set(camRight.x, 0, camRight.z);
+        if (camUp.lengthSq() < 1e-10) camUp.set(0, 0, -1);
+        else camUp.normalize();
+        if (camRight.lengthSq() < 1e-10) camRight.set(1, 0, 0);
+        else camRight.normalize();
+        ease.set(0, 0, 0);
+        ease.addScaledVector(camUp, -key[0]);
+        ease.addScaledVector(camRight, key[1]);
+        ease.multiplyScalar(speed * dt);
+        faceAngle = Math.atan2(ease.x, ease.z) + (cfg.player.isoFacingOffset ?? 0);
+      } else {
+        ease.set(key[1], 0, key[0]).multiplyScalar(speed * dt);
+        faceAngle = unwrap(Math.atan2(ease.x, ease.z) + azimuth);
         ease.applyAxisAngle(UP, azimuth);
       }
-      rot.setFromAxisAngle(UP, angle);
+      rot.setFromAxisAngle(UP, faceAngle);
 
       before.copy(player.position);
       player.position.add(ease);
-      resolve(player.position, cfg.player.radius, colliders);
+      resolve(player.position, cfg.player.radius, colliders, cfg);
 
       if (mode === 'follow') {
         ease.copy(player.position).sub(before);

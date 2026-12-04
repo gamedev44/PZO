@@ -1,0 +1,209 @@
+#pzo-scene-editor {
+  position: fixed;
+  z-index: 20;
+  width: 268px;
+  max-height: calc(100vh - 90px);
+  overflow: auto;
+  font: 11px/1.35 'Instrument Sans', system-ui, sans-serif;
+  color: #e8eef4;
+  background: rgba(10, 14, 18, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(10px);
+}
+#pzo-scene-editor.hidden { display: none; }
+#pzo-scene-editor .se-header-btns,
+#pzo-foliage-painter .fp-header-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#pzo-scene-editor header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #7dd3fc;
+}
+#pzo-scene-editor header button {
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+  font-size: 14px;
+}
+#pzo-scene-editor .se-section { padding: 8px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+#pzo-scene-editor label.se-label {
+  display: block;
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: #94a3b8;
+  margin-bottom: 4px;
+}
+#pzo-scene-editor select {
+  width: 100%;
+  background: #0f1720;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #f1f5f9;
+  border-radius: 6px;
+  padding: 5px 6px;
+}
+#pzo-scene-editor .se-row {
+  display: grid;
+  grid-template-columns: 14px 1fr 52px;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+#pzo-scene-editor .se-row span.ax { font-weight: 700; color: #64748b; font-size: 10px; }
+#pzo-scene-editor input[type="range"] { width: 100%; }
+#pzo-scene-editor input[type="number"] {
+  width: 100%;
+  background: #0f1720;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+  border-radius: 4px;
+  padding: 2px 4px;
+  font-size: 10px;
+}
+#pzo-scene-editor .se-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+#pzo-scene-editor .se-toolbar button {
+  flex: 1;
+  min-width: 44px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(30, 41, 59, 0.65);
+  color: #e2e8f0;
+  font-size: 10px;
+  cursor: pointer;
+}
+#pzo-scene-editor .se-toolbar button.active {
+  border-color: #38bdf8;
+  background: rgba(14, 116, 144, 0.45);
+  color: #f0f9ff;
+}
+#pzo-scene-editor .se-actions button {
+  width: 100%;
+  margin-top: 4px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(22, 30, 42, 0.9);
+  color: #cbd5e1;
+  font-size: 10px;
+  cursor: pointer;
+}
+#pzo-scene-editor .se-actions button.primary {
+  border-color: rgba(74, 222, 128, 0.5);
+  color: #bbf7d0;
+}
+#pzo-editor-fly-hud {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 21;
+  padding: 8px 14px;
+  font: 11px/1.45 'Instrument Sans', system-ui, sans-serif;
+  color: #e0f2fe;
+  background: rgba(8, 20, 32, 0.88);
+  border: 1px solid rgba(125, 211, 252, 0.35);
+  border-radius: 8px;
+  pointer-events: none;
+  text-align: center;
+}
+#pzo-editor-fly-hud.hidden { display: none; }
+#pzo-scene-editor .se-hint-fly { color: #7dd3fc; margin-top: 4px; }
+#pzo-scene-editor .se-add-row {
+  display: flex;
+  gap: 6px;
+}
+#pzo-scene-editor .se-add-row select {
+  flex: 1;
+  min-width: 0;
+}
+#pzo-scene-editor .se-name-input {
+  width: 100%;
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(0, 0, 0, 0.35);
+  color: #e8eef4;
+  font: inherit;
+}
+#pzo-scene-editor .se-danger {
+  width: 100%;
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  background: rgba(80, 20, 20, 0.35);
+  color: #fecaca;
+  cursor: pointer;
+  font: inherit;
+}
+#pzo-scene-editor .se-danger:hover {
+  background: rgba(120, 30, 30, 0.5);
+}
+#pzo-scene-editor .se-spawn-row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+#pzo-scene-editor .se-spawn-row button,
+#pzo-scene-editor .se-secondary {
+  flex: 1;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(125, 211, 252, 0.35);
+  background: rgba(12, 30, 48, 0.55);
+  color: #e0f2fe;
+  cursor: pointer;
+  font: inherit;
+}
+#pzo-scene-editor .se-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10px;
+  color: #94a3b8;
+  margin: 8px 0;
+  cursor: pointer;
+}
+#pzo-scene-editor .se-undo-status {
+  margin: 6px 0 0;
+  font-size: 9px;
+  color: #94a3b8;
+  line-height: 1.35;
+}
+#pzo-scene-editor .se-tweak-status {
+  margin: 8px 0 0;
+  font-size: 10px;
+  color: #7dd3fc;
+  line-height: 1.35;
+}
+#pzo-scene-editor .se-spawn-status {
+  margin: 6px 0 0;
+  font-size: 10px;
+  color: #64748b;
+  line-height: 1.4;
+}
+#pzo-scene-editor .se-hint {
+  font-size: 9px;
+  color: #64748b;
+  margin-top: 6px;
+  line-height: 1.35;
+}

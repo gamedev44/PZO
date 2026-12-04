@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { Fn, float, vec2, vec3, vec4, uniform, uv, pass, max, min, length, floor, sin, abs, dot, clamp, normalize, positionLocal, positionWorld, normalWorld, cameraPosition, screenCoordinate, time, step, mix, smoothstep, pow, sqrt } from 'three/tsl';
+import { Fn, float, vec3, vec4, uniform, uv, pass, max, min, length, sin, abs, dot, clamp, normalize, positionLocal, positionWorld, normalWorld, cameraPosition, screenCoordinate, time, step, mix, smoothstep, pow, sqrt } from 'three/tsl';
+import { pixelationPass } from 'three/addons/tsl/display/PixelationPassNode.js';
 import { ign } from './tsl.js';
 import { SHAFT_RENDER_PRESETS } from './config.js';
 
@@ -80,13 +81,15 @@ function tickDust(dt, s, beams, travel, dustState) {
     }
     along[i] = f;
     const b = beams[beamOf[i]];
+    const top = b.top ?? b.root?.position;
+    if (!top) continue;
     const rad = THREE.MathUtils.lerp(0.25, 0.9, f) * 0.9 * radial[i];
     const c = Math.cos(angle[i]) * rad;
     const sn = Math.sin(angle[i]) * rad;
     const d = f * b.len;
-    positions[i * 3] = b.top.x + travel.x * d + b.u.x * c + b.v.x * sn;
-    positions[i * 3 + 1] = b.top.y + travel.y * d + b.u.y * c + b.v.y * sn;
-    positions[i * 3 + 2] = b.top.z + travel.z * d + b.u.z * c + b.v.z * sn;
+    positions[i * 3] = top.x + travel.x * d + b.u.x * c + b.v.x * sn;
+    positions[i * 3 + 1] = top.y + travel.y * d + b.u.y * c + b.v.y * sn;
+    positions[i * 3 + 2] = top.z + travel.z * d + b.u.z * c + b.v.z * sn;
   }
   dustGeo.attributes.position.needsUpdate = true;
 }
@@ -162,9 +165,22 @@ function createMeshShafts(scene, cfg, B) {
   return { group, update, setBeamVisible };
 }
 
+function resolveShaftAnchors(cfg) {
+  const raw = cfg?.shafts?.anchors;
+  if (Array.isArray(raw) && raw.length) {
+    return raw.map((p) => ({
+      x: p.x ?? p[0] ?? 0,
+      y: p.y ?? ROOF_Y,
+      z: p.z ?? p[1] ?? 0,
+    }));
+  }
+  return ANCHORS.map(([x, z]) => ({ x, y: ROOF_Y, z }));
+}
+
 /** Medium+ / High: Glasshouse cones at roof anchors + real down spotlights (lit room + visible shafts). */
 function createCustomShafts(scene, cfg, B) {
   const group = new THREE.Group();
+  group.name = 'light-shafts';
   scene.add(group);
 
   const intensity = uniform(cfg.shafts.intensity);
@@ -185,22 +201,47 @@ function createCustomShafts(scene, cfg, B) {
   const coneGeo = new THREE.CylinderGeometry(0.25, 0.9, 1, seg, 1, true);
   const dist = cfg.lamps.skylightDistance ?? 11;
   const beams = [];
+  const editables = [];
+  const anchorList = resolveShaftAnchors(cfg);
 
-  for (const [x, z] of ANCHORS) {
-    const top = new THREE.Vector3(x, ROOF_Y, z);
+  for (let i = 0; i < anchorList.length; i++) {
+    const { x, y, z } = anchorList[i];
+    const root = new THREE.Group();
+    root.name = `RoadLight_${i}`;
+    root.position.set(x, y, z);
+    root.userData.editorKind = 'roadLight';
+    group.add(root);
+
+    const pick = new THREE.Mesh(
+      new THREE.SphereGeometry(0.55, 10, 8),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.001, depthWrite: false }),
+    );
+    pick.userData.editorPick = true;
+    root.add(pick);
+
     const spot = new THREE.SpotLight(0xffe8c8, 0, dist, Math.PI / 4.8, 0.38, 1.1);
-    spot.position.copy(top);
-    spot.target.position.set(x, 0, z);
+    spot.position.set(0, 0, 0);
     spot.castShadow = false;
-    group.add(spot, spot.target);
+    root.add(spot);
+    const spotTarget = new THREE.Object3D();
+    spotTarget.position.set(0, -8, 0);
+    root.add(spotTarget);
+    spot.target = spotTarget;
 
     const mesh = new THREE.Mesh(coneGeo, beamMat);
-    group.add(mesh);
+    root.add(mesh);
     beams.push({
-      mesh, spot, top,
+      root, mesh, spot, spotTarget,
+      top: root.position,
       u: new THREE.Vector3(1, 0, 0),
       v: new THREE.Vector3(0, 0, 1),
       len: 1,
+    });
+    editables.push({
+      id: `road_light_${i}`,
+      label: `Road light ${i + 1}`,
+      object: root,
+      kind: 'roadLight',
     });
   }
 
@@ -222,13 +263,14 @@ function createCustomShafts(scene, cfg, B) {
     updateSpotIntensities(s);
 
     for (const b of beams) {
-      const len = Math.max(0.5, -b.top.y / Math.min(-0.05, travel.y));
+      const top = b.root.position;
+      const len = Math.max(0.5, -top.y / Math.min(-0.05, travel.y));
       b.len = len;
       b.mesh.quaternion.setFromUnitVectors(FROM, travel);
       b.mesh.scale.set(1, len, 1);
-      b.mesh.position.copy(b.top).addScaledVector(travel, len / 2);
-      b.spot.position.copy(b.top);
-      b.spot.target.position.copy(b.top).addScaledVector(travel, len);
+      b.mesh.position.copy(travel).multiplyScalar(len / 2);
+      b.spot.position.set(0, 0, 0);
+      b.spotTarget.position.copy(travel).multiplyScalar(len);
       b.u.crossVectors(travel, UP);
       if (b.u.lengthSq() < 1e-4) b.u.set(1, 0, 0);
       b.u.normalize();
@@ -250,7 +292,14 @@ function createCustomShafts(scene, cfg, B) {
   setBeamVisible(true);
   setAnchorLightsVisible(true);
 
-  return { group, update, setBeamVisible, setAnchorLightsVisible };
+  return { group, update, setBeamVisible, setAnchorLightsVisible, editables, syncAnchorsToConfig() {
+    if (!cfg.shafts) return;
+    cfg.shafts.anchors = beams.map((b) => ({
+      x: b.root.position.x,
+      y: b.root.position.y,
+      z: b.root.position.z,
+    }));
+  } };
 }
 
 export function createShafts(scene, cfg, B) {
@@ -263,7 +312,10 @@ export function createShafts(scene, cfg, B) {
 
 export function createPipeline(renderer, scene, camera, cfg, lens = null) {
   const post = new THREE.RenderPipeline(renderer);
-  const scenePass = pass(scene, camera);
+  const pxNormalEdge = uniform(cfg.pixelate.normalEdgeStrength ?? 0.3);
+  const pxDepthEdge = uniform(cfg.pixelate.depthEdgeStrength ?? 0);
+  const bootPx = cfg.pixelate.enabled === false ? 1 : Math.max(1, cfg.pixelate.pixelSize ?? 6);
+  const scenePass = pixelationPass(scene, camera, bootPx, pxNormalEdge, pxDepthEdge);
   const sceneTex = scenePass.getTextureNode();
   const playerPass = lens?.playerCamera ? pass(scene, lens.playerCamera) : null;
   if (playerPass) {
@@ -305,14 +357,6 @@ export function createPipeline(renderer, scene, camera, cfg, lens = null) {
   const excludeR = uniform(0.11);
   const winUV = Array.from({ length: GODRAY_WINDOWS }, () => uniform(new THREE.Vector2(0.5, 0.5)));
   const winActive = uniform(0);
-  const pxEnabled = uniform(cfg.pixelate.enabled ? 1 : 0);
-  const pxSizeScene = uniform(Math.max(1, cfg.pixelate.pixelSizeNear ?? cfg.pixelate.pixelSize));
-  const pxSizeLight = uniform(Math.max(1, cfg.pixelate.lightPixelSize ?? 4.5));
-  const pxLightLumaMin = uniform(cfg.pixelate.lightLumaMin ?? 0.34);
-  const pxNormalEdge = uniform(cfg.pixelate.normalEdgeStrength);
-  const pxDepthEdge = uniform(cfg.pixelate.depthEdgeStrength);
-  const pxEdgeSkipLuma = uniform(cfg.pixelate.edgeSkipLuma ?? 0.42);
-  const pxScreen = uniform(new THREE.Vector2(window.innerWidth, window.innerHeight));
   let built = 0;
   let builtStyle = 'none';
 
@@ -340,38 +384,10 @@ export function createPipeline(renderer, scene, camera, cfg, lens = null) {
     })
     : Fn(([coord]) => sceneTex.sample(coord));
 
-  const applyPixelate = Fn(() => {
-    const uvN = uv();
-    const on = step(float(0.5), pxEnabled);
-    const luma3 = vec3(0.299, 0.587, 0.114);
-    const pre = beautyAt(uvN);
-    const bright = smoothstep(pxLightLumaMin, float(0.92), dot(pre.rgb, luma3));
-    const block = mix(pxSizeScene, pxSizeLight, bright);
-    const grid = pxScreen.div(block);
-    const cell = floor(uvN.mul(grid)).add(0.5).div(grid);
-    const sampleUV = mix(uvN, cell, on);
-    const texel = beautyAt(sampleUV);
-    const edgeOn = on.mul(step(float(0.001), max(pxDepthEdge, pxNormalEdge)));
-    const px = vec2(1, 1).div(grid);
-    const c = dot(texel.rgb, luma3);
-    const l = dot(beautyAt(sampleUV.sub(vec2(px.x, 0))).rgb, luma3);
-    const r = dot(beautyAt(sampleUV.add(vec2(px.x, 0))).rgb, luma3);
-    const u = dot(beautyAt(sampleUV.add(vec2(0, px.y))).rgb, luma3);
-    const d = dot(beautyAt(sampleUV.sub(vec2(0, px.y))).rgb, luma3);
-    const dei = smoothstep(float(0.03), float(0.1), abs(c.sub(l)).add(abs(c.sub(r))).add(abs(c.sub(u))).add(abs(c.sub(d))));
-    const nei = smoothstep(float(0.06), float(0.14), abs(c.sub(l)).add(abs(c.sub(r))));
-    const depthTerm = float(1).sub(pxDepthEdge.mul(dei));
-    const normalTerm = float(1).add(pxNormalEdge.mul(nei));
-    let edgeStrength = mix(float(1), depthTerm.mul(normalTerm), edgeOn);
-    const skip = smoothstep(pxEdgeSkipLuma.sub(float(0.12)), pxEdgeSkipLuma.add(float(0.18)), c);
-    edgeStrength = mix(edgeStrength, float(1), skip);
-    return texel.mul(edgeStrength);
-  });
-
-  const beautyOnly = Fn(() => beautyAt(uv()));
+  const composedBeauty = Fn(() => beautyAt(uv()));
 
   const buildNoRays = () => {
-    post.outputNode = applyPixelate();
+    post.outputNode = composedBeauty();
     post.needsUpdate = true;
     built = 0;
     builtStyle = 'none';
@@ -380,7 +396,7 @@ export function createPipeline(renderer, scene, camera, cfg, lens = null) {
   const buildClassic = (n) => {
     const uvN = uv();
     const jitter = ign(screenCoordinate);
-    const baseTex = applyPixelate();
+    const baseTex = composedBeauty();
     const sunOn = gSunMix;
     const dv = uvN.sub(sunUV).mul(gDensity);
     const len = max(length(dv), float(0.0001));
@@ -422,7 +438,7 @@ export function createPipeline(renderer, scene, camera, cfg, lens = null) {
     gMarchSteps.value = Math.max(6, Math.min(28, Math.floor(nTotal * 0.55)));
     const uvN = uv();
     const jitter = ign(screenCoordinate);
-    const baseTex = applyPixelate();
+    const baseTex = composedBeauty();
     const steps = gMarchSteps;
 
     const marchFrom = Fn(([origin]) => {
@@ -499,13 +515,11 @@ export function createPipeline(renderer, scene, camera, cfg, lens = null) {
     } else {
       excludeUV.value.set(-10, -10);
     }
-    pxEnabled.value = px.enabled ? 1 : 0;
-    pxSizeScene.value = Math.max(1, px.scenePixelSize ?? px.pixelSizeNear ?? px.pixelSize);
-    pxSizeLight.value = Math.max(1, px.lightPixelSize ?? 4.5);
-    pxLightLumaMin.value = px.lightLumaMin ?? 0.34;
-    pxNormalEdge.value = px.normalEdgeStrength;
-    pxDepthEdge.value = px.depthEdgeStrength;
-    pxEdgeSkipLuma.value = px.edgeSkipLuma ?? 0.42;
+    const pxOn = px.enabled !== false;
+    const block = Math.max(1, Math.round(px.scenePixelSize ?? px.pixelSize ?? 6));
+    scenePass.pixelSize = pxOn ? block : 1;
+    pxNormalEdge.value = pxOn ? (px.normalEdgeStrength ?? 0.3) : 0;
+    pxDepthEdge.value = pxOn ? (px.depthEdgeStrength ?? 0) : 0;
     gIntensity.value = g.intensity;
     gDecay.value = g.decay;
     gDensity.value = g.density;
@@ -528,7 +542,7 @@ export function createPipeline(renderer, scene, camera, cfg, lens = null) {
   }
 
   function setScreenSize(w, h) {
-    pxScreen.value.set(w, h);
+    post.setSize?.(w, h);
   }
 
   const render = () => {
@@ -540,5 +554,14 @@ export function createPipeline(renderer, scene, camera, cfg, lens = null) {
     post.render();
   };
 
-  return { post, update, render, lensUniforms, setScreenSize };
+  return {
+    post, update, render, lensUniforms, setScreenSize, scenePass, pixelPass: scenePass,
+    syncPixelFromConfig(px) {
+      const on = px.enabled !== false;
+      const block = Math.max(1, Math.round(px.scenePixelSize ?? px.pixelSize ?? 6));
+      scenePass.pixelSize = on ? block : 1;
+      pxNormalEdge.value = on ? (px.normalEdgeStrength ?? 0.3) : 0;
+      pxDepthEdge.value = on ? (px.depthEdgeStrength ?? 0) : 0;
+    },
+  };
 }

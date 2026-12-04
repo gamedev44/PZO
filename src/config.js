@@ -29,6 +29,15 @@ export const PLAYER_CHARACTERS = {
     groupYaw: Math.PI,
     scale: 1,
   },
+  michelle: {
+    label: 'Michelle (sample)',
+    url: 'assets/models/gltf/Michelle.glb',
+    clips: { mode: 'index', Idle: 0, Walk: 1, Run: 2 },
+    materials: 'default',
+    modelYaw: 0,
+    groupYaw: Math.PI,
+    scale: 1,
+  },
 };
 
 export function getPlayerCharacter() {
@@ -64,7 +73,7 @@ export const LAUNCHER_OPTION_DEFAULTS = {
 };
 
 // Bump when preset budgets change so saved configs pick up new high-perf numbers.
-export const BUILD_VERSION = 19;
+export const BUILD_VERSION = 27;
 
 export const GODRAY_WINDOW_SETS = {
   'front-right': (w) => w.side === 'front' && w.x >= 2,
@@ -116,11 +125,11 @@ export const SHAFT_RENDER_PRESETS = {
 
 /** Default pixelation / snap look when a quality preset is applied (reload applies budgets + look). */
 export const PIXEL_LOOK_PRESETS = {
-  potato: { pixelate: { enabled: true, pixelSize: 4, normalEdgeStrength: 0.12, depthEdgeStrength: 0 }, pixelSnap: { enabled: true, pixelAlignedObjects: false, rotationSnap: 0 } },
-  low:    { pixelate: { enabled: true, pixelSize: 3, normalEdgeStrength: 0.15, depthEdgeStrength: 0 }, pixelSnap: { enabled: true, pixelAlignedObjects: false, rotationSnap: 0 } },
-  medium: { pixelate: { enabled: true, pixelSize: 3, normalEdgeStrength: 0.15, depthEdgeStrength: 0 }, pixelSnap: { enabled: true, pixelAlignedObjects: false, rotationSnap: 0 } },
-  high:   { pixelate: { enabled: true, pixelSize: 3, normalEdgeStrength: 0.15, depthEdgeStrength: 0 }, pixelSnap: { enabled: true, pixelAlignedObjects: false, rotationSnap: 0 } },
-  ultra:  { pixelate: { enabled: true, pixelSize: 2, normalEdgeStrength: 0.15, depthEdgeStrength: 0 }, pixelSnap: { enabled: true, pixelAlignedObjects: false, rotationSnap: 0 } },
+  potato: { pixelate: { enabled: true, pixelSize: 4, normalEdgeStrength: 0.12, depthEdgeStrength: 0 }, pixelSnap: { enabled: false, pixelAlignedPanning: false, pixelAlignedObjects: false, rotationSnap: 0 } },
+  low:    { pixelate: { enabled: true, pixelSize: 3, normalEdgeStrength: 0.15, depthEdgeStrength: 0 }, pixelSnap: { enabled: false, pixelAlignedPanning: false, pixelAlignedObjects: false, rotationSnap: 0 } },
+  medium: { pixelate: { enabled: true, pixelSize: 3, normalEdgeStrength: 0.15, depthEdgeStrength: 0 }, pixelSnap: { enabled: false, pixelAlignedPanning: false, pixelAlignedObjects: false, rotationSnap: 0 } },
+  high:   { pixelate: { enabled: true, pixelSize: 3, normalEdgeStrength: 0.15, depthEdgeStrength: 0 }, pixelSnap: { enabled: false, pixelAlignedPanning: false, pixelAlignedObjects: false, rotationSnap: 0 } },
+  ultra:  { pixelate: { enabled: true, pixelSize: 2, normalEdgeStrength: 0.15, depthEdgeStrength: 0 }, pixelSnap: { enabled: false, pixelAlignedPanning: false, pixelAlignedObjects: false, rotationSnap: 0 } },
 };
 
 export const QUALITY_PRESETS = {
@@ -148,7 +157,7 @@ export const CONFIG = {
     shaftSegments: 22,
   },
 
-  renderer: { exposure: 0.46, toneMapping: 'ACES', shadows: true },
+  renderer: { exposure: 0.46, toneMapping: 'ACES', shadows: true, api: 'auto', allowWebGLFallback: true },
   sun: { elevation: 54, azimuth: 34, intensity: 9.9, color: '#ffffff', extent: 3 },
   env: { enabled: true, intensity: 1.5 },
   fog: { enabled: true, color: '#5c5c5c', near: 0, far: 34.5 },
@@ -161,26 +170,69 @@ export const CONFIG = {
     resolution: 4,
     bounces: 1,
     cubemap: 24,
-    livePreview: true,
-    liveIntervalSec: 0.72,
-    liveCubemap: 14,
+    livePreview: false,
+    liveIntervalSec: 1.25,
+    liveCubemap: 10,
     liveBounces: 0,
     hasBake: false,
+    /** Prefer single global grid (streaming off). */
+    streaming: false,
+    preBakeOnLoad: true,
+    frustumCull: true,
+    maxActiveGrids: 1,
+    cellSpacing: 12,
+    cellLoadRadius: 2,
+    viewDepthMax: 26,
+    volumeX: 10,
+    volumeY: 4,
+    volumeZ: 10,
+    probesX: 3,
+    probesY: 2,
+    probesZ: 3,
+    followY: 2.2,
+    bakeFar: 14,
+    /** Probes published per animation frame during volume bake. */
+    bakePerFrame: 3,
   },
 
   camera: { mode: 'iso', followFov: 72, isoFov: 32, isoPitch: 49, isoYaw: 45, isoDistance: 18, isoMin: 7, isoMax: 22, smoothing: 13.5, cutaway: true, cutawayOpacity: 0.71 },
-  player: { character: 'soldier', walkVelocity: 2.5, runVelocity: 5.7, rotateSpeed: 0.09, fadeDuration: 0.1, syncTransitions: true, radius: 0.32, skeleton: false },
+  player: {
+    character: 'soldier', walkVelocity: 2.5, runVelocity: 5.7, rotateSpeed: 0.09, fadeDuration: 0.1,
+    syncTransitions: true, radius: 0.32, skeleton: false,
+    surfaceSnap: true,
+    surfaceSnapSmooth: 22,
+    footOffset: 0,
+    /** Iso only: facing vs travel (rad). Negative = character reads slightly screen-left; camera unchanged. */
+    isoFacingOffset: -0.32,
+  },
   playerIndicator: {
     enabled: false, lensWorldRadius: 0.55, radiusScale: 1.08, opacity: 1, edgeSoft: 0.032, dither: 0.38,
     aimHeight: 0.9, clearance: 0.4, bodyHalfW: 0.42, bodyHalfH: 0.78, rimDarken: 0.42,
   },
 
   pixelate: {
-    enabled: true, pixelSize: 3, pixelSizeNear: 3, pixelSizeFarMin: 4, pixelSizeFarMax: 6, lightPixelSize: 4.5,
-    lightLumaMin: 0.34, zoomNear: 9, zoomFar: 19, followNear: 2.8, followFar: 8.5,
-    normalEdgeStrength: 0.15, depthEdgeStrength: 0, edgeSkipLuma: 0.42,
+    enabled: true,
+    pixelSize: 6,
+    dynamicPixelSize: true,
+    pixelSizeNear: 3,
+    pixelSizeFarMin: 4,
+    pixelSizeFarMax: 6,
+    zoomNear: 9,
+    zoomFar: 19,
+    followNear: 2.8,
+    followFar: 8.5,
+    normalEdgeStrength: 0.3,
+    depthEdgeStrength: 0.4,
   },
-  pixelSnap: { enabled: true, pixelAlignedObjects: false, rotationSnap: 0 },
+  pixelSnap: {
+    enabled: false,
+    pixelAlignedPanning: false,
+    pixelAlignedObjects: false,
+    snapWhileMoving: false,
+    rotationSnap: 0,
+    cameraRotationSnap: 0,
+    cameraZoomSnap: 0,
+  },
 
   godRays: { enabled: false, style: 'classic', intensity: 1.05, density: 0.82, decay: 0.955, threshold: 1.6, reach: 0.6, samples: 0, levels: 24, dither: 0.6, color: '#ffe0a0', windowRays: false, sunRays: true, windowSet: 'front-right', glassMin: 1.02 },
   shafts: { enabled: true, renderMode: 'custom', intensity: 1.48, ditherStrength: 0.95, dustSize: 0.12, dustSpeed: 1, dustOpacity: 1, axialFalloff: 1.45, normalFalloff: 1.2, isoBoost: 1.12 },
@@ -190,7 +242,11 @@ export const CONFIG = {
   crowd: { enabled: false, innerRadius: 1.4, outerRadius: 2.6 },
   lab: { enabled: false, method: 'INSTANCED', count: 2000, spread: 1.6 },
 
+  /** Dev: skip launcher survivor screen + spawn.html (remove later). */
+  dev: { skipStartup: true },
+
   hud: true,
+  tacticalHud: { enabled: true, autoRotate: true, compass: true, zoom: 4.2 },
   stats: false,
 
   health: {
@@ -212,11 +268,12 @@ export const CONFIG = {
         z: 0.4,
         hw: 1.15,
         hd: 0.95,
-        injury: 'laceration',
-        part: 'r_leg',
+        injury: 'glass_cut',
+        part: null,
         bleeding: true,
-        interval: 2.6,
-        hp: 7,
+        bleedScale: 1,
+        interval: 120,
+        hp: 0,
         color: 0xe84a3a,
       },
       {
@@ -230,8 +287,8 @@ export const CONFIG = {
         part: 'l_hand',
         bleeding: false,
         infected: true,
-        interval: 3.2,
-        hp: 5,
+        interval: 90,
+        hp: 0.4,
         color: 0xb84ac8,
       },
       {
@@ -244,8 +301,8 @@ export const CONFIG = {
         injury: 'deep',
         part: 'torso',
         bleeding: true,
-        interval: 3.5,
-        hp: 9,
+        interval: 45,
+        hp: 1.2,
         color: 0xd4842a,
       },
     ],
@@ -253,6 +310,73 @@ export const CONFIG = {
 
   /** Adaptive internal resolution — targets CONFIG.perf.targetFps (default 150 on High). */
   perf: { targetFps: 150, adaptive: true, minRenderScale: 0.62, maxRenderScale: 1 },
+
+  foliage: {
+    grass: {
+      enabled: true,
+      useGlbBladeTexture: false,
+      baseColor: '#1a3d24',
+      tipColor: '#4d9a52',
+      shadowDarkness: 0.3,
+      bladeHeight: 0.54,
+      bladeWidth: 0.048,
+      bladeSegments: 7,
+      scaleMin: 0.72,
+      scaleMax: 1.22,
+      heightJitter: 0.12,
+      widthJitter: 0.08,
+      yawJitter: 0.35,
+      minSpacing: 0.1,
+      alphaTest: 0.38,
+      roughness: 0.9,
+      wind: 0.022,
+      windSpeed: 1.05,
+      windFlutter: 0.35,
+      windDirX: 0.8,
+      windDirZ: 0.6,
+    },
+    trees: {
+      leafA: '#3d7a48',
+      leafB: '#6eb878',
+      litColor: '#21ff08',
+      shadowColor: '#001d33',
+      highlightColor: '#8cff00',
+      gradientStart: -1,
+      gradientEnd: 2.7,
+      highlightStart: 0.5,
+      highlightEnd: 1.8,
+      leafShadowDarkness: 0.2,
+      barkA: '#3b281c',
+      barkB: '#5c4030',
+      shadowDarkness: 0.2,
+      globalShadowDarkness: 0.2,
+      canopyRoughness: 0.84,
+      canopyMetalness: 0.02,
+      globalScale: 1,
+      placeScaleMin: 0.85,
+      placeScaleMax: 1.15,
+      windStrength: 0.05,
+      windFrequency: 5,
+      windSpeed: 0.4,
+    },
+    painter: {
+      brush: 2.2,
+      density: 28,
+      spacingJitter: 0.45,
+      scaleJitter: 0.22,
+      clumpChance: 0.38,
+      clumpRadius: 0.09,
+      clumpExtraMin: 1,
+      clumpExtraMax: 3,
+      patchDensityMul: 1,
+      mode: 'paint',
+    },
+    scatter: {
+      rectHalfW: 24,
+      rectHalfD: 20,
+      count: 2400,
+    },
+  },
 };
 
 function applyPixelLook(name) {
@@ -282,6 +406,7 @@ function applyGodRaysPreset(name) {
 function applyProbeLivePreset(name) {
   const live = PROBE_LIVE_PRESETS[name] || PROBE_LIVE_PRESETS.high;
   Object.assign(CONFIG.probes, live);
+  if (CONFIG.probes.streaming) CONFIG.probes.livePreview = false;
 }
 
 /** Shallow copy for throttled live rebakes (fast cubemap / bounces). */
@@ -397,6 +522,16 @@ export function loadSavedConfig() {
     if (!raw) raw = localStorage.getItem(LEGACY_STORAGE_KEY);
     const saved = raw ? JSON.parse(raw) : null;
     if (saved) merge(CONFIG, saved);
+    if ((CONFIG.buildVersion ?? 0) < BUILD_VERSION) {
+      CONFIG.probes.streaming = false;
+      CONFIG.probes.preBakeOnLoad = true;
+      CONFIG.foliage.grass.useGlbBladeTexture = false;
+      CONFIG.pixelSnap.enabled = false;
+      CONFIG.pixelSnap.pixelAlignedPanning = false;
+      CONFIG.pixelSnap.pixelAlignedObjects = false;
+      CONFIG.pixelSnap.snapWhileMoving = false;
+      CONFIG.buildVersion = BUILD_VERSION;
+    }
   } catch (err) {
     console.warn('[PZO] Ignoring unreadable saved config.', err);
   }

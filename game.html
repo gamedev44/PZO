@@ -7,6 +7,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="src/panelDrag.css" />
+  <link rel="stylesheet" href="src/ehr-panel.css" />
+  <link rel="stylesheet" href="src/tacticalMinimap.css" />
+  <link rel="stylesheet" href="src/sceneEditor.css" />
+  <link rel="stylesheet" href="src/foliagePainter.css" />
+  <!-- neighborhood.css injected when suburban level is active -->
   <style>
     :root {
       --moss: #0e140b;
@@ -54,19 +60,31 @@
       font: 700 14px 'Instrument Sans', system-ui, sans-serif;
       cursor: pointer;
       backdrop-filter: blur(8px);
-      box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      line-height: 1.05;
+      padding: 4px 2px 0;
     }
-    #health-fab::before { content: '♥'; display: block; font-size: 11px; color: var(--dim); margin-bottom: -2px; }
+    #health-fab::before {
+      content: '♥';
+      display: block;
+      font-size: 11px;
+      color: var(--dim);
+      margin-bottom: 1px;
+    }
     #health-fab.hurt { border-color: var(--amber); color: var(--amber); }
     #health-fab.critical { border-color: #e85; animation: health-pulse 1s ease infinite; }
     #health-fab.panel-open { opacity: 0; pointer-events: none; }
-    @keyframes health-pulse { 50% { box-shadow: 0 0 0 4px rgba(232, 90, 74, 0.25); } }
-
+    @keyframes health-pulse {
+      50% { box-shadow: 0 0 0 4px rgba(232, 90, 74, 0.25); }
+    }
     #health-toast {
       position: fixed;
-      top: 72px;
-      right: 16px;
-      z-index: 8;
+      left: 50%;
+      bottom: 28px;
+      top: auto;
+      right: auto;
+      transform: translateX(-50%);
+      z-index: 24;
       max-width: min(300px, calc(100vw - 32px));
       padding: 10px 14px;
       border-radius: 10px;
@@ -75,11 +93,50 @@
       color: var(--mist);
       font-size: 13px;
       opacity: 0;
-      transform: translateY(-8px);
+      transform: translateX(-50%) translateY(8px);
       pointer-events: none;
       transition: opacity 0.2s, transform 0.2s;
     }
-    #health-toast.show { opacity: 1; transform: translateY(0); }
+    #health-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    #death-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(8, 4, 4, 0.88);
+      backdrop-filter: blur(6px);
+    }
+    #death-overlay.hidden { display: none; }
+  .death-card {
+      max-width: 520px;
+      width: calc(100% - 32px);
+      padding: 24px 22px;
+      border: 2px solid #5a2020;
+      background: linear-gradient(180deg, #1a0a0a, #0d0505);
+      color: #e8d0d0;
+      font-family: 'Courier New', Courier, monospace;
+      box-shadow: 0 0 40px rgba(0,0,0,0.8);
+    }
+    .death-card h2 { margin: 0 0 12px; font-size: 18px; color: #ff8888; letter-spacing: 2px; text-transform: uppercase; }
+    .death-card p { margin: 0 0 14px; font-size: 12px; line-height: 1.55; color: #c0a0a0; }
+    .death-card .death-meta { font-size: 11px; color: #8a6868; margin-bottom: 18px; }
+    .death-actions { display: flex; flex-direction: column; gap: 10px; }
+    .death-actions button {
+      padding: 12px 16px;
+      border: 2px solid #4a1919;
+      background: #140606;
+      color: #ffd2d2;
+      font: inherit;
+      font-weight: bold;
+      cursor: pointer;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    .death-actions button.primary { border-color: #3a7a3a; color: #c8ffc8; background: #0a140a; }
+    .death-actions button:hover { filter: brightness(1.12); }
 
     .zone-marker-label {
       position: fixed;
@@ -101,110 +158,6 @@
       background: rgba(180, 40, 28, 0.92);
       box-shadow: 0 0 12px rgba(255, 90, 60, 0.45);
     }
-
-    #health-panel {
-      position: fixed;
-      top: 16px;
-      right: 16px;
-      z-index: 6;
-      width: min(360px, calc(100vw - 32px));
-      max-height: calc(100vh - 32px);
-      overflow: auto;
-      padding: 16px;
-      background: linear-gradient(165deg, rgba(18, 24, 14, 0.96), rgba(10, 14, 9, 0.94));
-      border: 1px solid var(--line);
-      border-radius: 16px;
-      backdrop-filter: blur(12px);
-      box-shadow: 0 16px 40px rgba(0,0,0,0.45);
-    }
-    #health-panel.hidden { display: none; }
-    .health-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
-    .health-head h2 { margin: 0; font: 700 20px/1.15 'Fraunces', Georgia, serif; }
-    #health-wound-count {
-      font: 600 11px 'Instrument Sans', system-ui, sans-serif;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: rgba(106, 153, 120, 0.2);
-      color: #9fd4ad;
-      border: 1px solid rgba(106, 153, 120, 0.35);
-    }
-    .health-bar {
-      height: 12px;
-      background: rgba(0,0,0,0.4);
-      border-radius: 999px;
-      overflow: hidden;
-      margin: 6px 0 12px;
-    }
-    #health-bar-fill {
-      height: 100%;
-      width: 100%;
-      background: linear-gradient(90deg, #c44, var(--amber) 50%, #7cb86a);
-      transition: width 0.25s ease;
-    }
-    #health-bar-fill.critical { background: linear-gradient(90deg, #a20, #e44); }
-    #health-bar-text { font-size: 12px; color: var(--dim); }
-
-    .health-grid { display: grid; grid-template-columns: 130px 1fr; gap: 12px; }
-    #health-silhouette { width: 100%; height: auto; }
-    #health-silhouette [data-part] {
-      fill: rgba(230, 238, 225, 0.12);
-      stroke: rgba(230, 238, 225, 0.35);
-      stroke-width: 1.2;
-      cursor: pointer;
-      transition: fill 0.15s, stroke 0.15s;
-    }
-    #health-silhouette [data-part]:hover { fill: rgba(242, 180, 91, 0.22); }
-    #health-silhouette [data-part].hurt { fill: rgba(232, 90, 74, 0.35); stroke: var(--amber); }
-    #health-silhouette [data-part].bad { fill: rgba(180, 40, 28, 0.55); }
-    #health-silhouette [data-part].bandaged { stroke: #7dca9a; }
-    #health-silhouette [data-part].selected { stroke: #fff; stroke-width: 2; }
-
-    #health-part-list { display: flex; flex-direction: column; gap: 4px; max-height: 200px; overflow: auto; }
-    .health-row {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 2px;
-      text-align: left;
-      padding: 6px 8px;
-      border-radius: 8px;
-      border: 1px solid transparent;
-      background: rgba(255,255,255,0.03);
-      color: var(--dim);
-      cursor: pointer;
-      font: 500 12px 'Instrument Sans', system-ui, sans-serif;
-    }
-    .health-row .name { color: var(--mist); font-weight: 600; }
-    .health-row.selected { border-color: var(--line); background: rgba(242, 180, 91, 0.1); }
-
-    #health-inventory {
-      margin: 12px 0 8px;
-      padding: 10px 12px;
-      border-radius: 10px;
-      background: rgba(0,0,0,0.28);
-      border: 1px dashed rgba(242, 180, 91, 0.35);
-      cursor: pointer;
-      user-select: none;
-      font-size: 13px;
-    }
-    #health-inventory .inv-count { color: var(--amber); font-weight: 700; }
-
-    #health-detail h3 { margin: 0 0 4px; font-size: 15px; color: var(--mist); }
-    #health-detail p { margin: 0 0 4px; color: var(--dim); font-size: 12px; line-height: 1.45; }
-    #health-detail .meta { font-size: 11px; opacity: 0.85; }
-
-    #health-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
-    #health-actions button {
-      font: 600 12px 'Instrument Sans', system-ui, sans-serif;
-      padding: 8px 10px;
-      border-radius: 10px;
-      border: 1px solid var(--line);
-      background: rgba(242, 180, 91, 0.12);
-      color: var(--mist);
-      cursor: pointer;
-    }
-    #health-actions button:hover { background: rgba(242, 180, 91, 0.28); }
-    #health-hint { font-size: 11px; color: var(--dim); margin-top: 10px; line-height: 1.4; }
     #hud h1 { margin: 0 0 4px; font: 700 19px/1.15 'Fraunces', Georgia, serif; letter-spacing: -0.01em; }
     #hud .state { color: var(--amber); }
     #hud-note { color: var(--dim); margin-left: 8px; }
@@ -222,43 +175,169 @@
     }
 
     #loading {
+      --load-accent: #f2b45b;
+      --load-accent-dim: #c48a3a;
       position: fixed;
       inset: 0;
       z-index: 10;
       display: grid;
       place-items: center;
-      background: var(--moss);
-      transition: opacity 0.8s ease;
+      background:
+        radial-gradient(120% 80% at 50% 0%, rgba(242, 180, 91, 0.07), transparent 55%),
+        radial-gradient(90% 60% at 80% 100%, rgba(163, 180, 154, 0.06), transparent 50%),
+        var(--moss);
+      transition: opacity 0.65s ease, visibility 0.65s ease;
     }
-    #loading.done { opacity: 0; pointer-events: none; }
-    #loading .card { text-align: center; max-width: 620px; padding: 24px; }
-    #loading h2 { margin: 0 0 12px; font: 500 46px/1 'Fraunces', Georgia, serif; }
-    #loading p { margin: 0; color: var(--dim); }
-    #loading .bar { width: 240px; height: 2px; margin: 20px auto 0; background: var(--line); overflow: hidden; }
-    #loading .bar::after {
-      content: '';
-      display: block;
-      width: 40%;
+    #loading.done {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+  #loading .card {
+      text-align: center;
+      width: min(440px, calc(100vw - 40px));
+      padding: 28px 26px 30px;
+      border-radius: 16px;
+      border: 1px solid rgba(230, 238, 225, 0.12);
+      background: rgba(8, 12, 7, 0.55);
+      box-shadow:
+        0 24px 60px rgba(0, 0, 0, 0.45),
+        inset 0 1px 0 rgba(255, 255, 255, 0.04);
+      backdrop-filter: blur(12px);
+    }
+    #loading h2 {
+      margin: 0 0 6px;
+      font: 500 42px/1.05 'Fraunces', Georgia, serif;
+      letter-spacing: -0.02em;
+    }
+    #loading .load-tag {
+      margin: 0 0 18px;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: rgba(163, 180, 154, 0.85);
+    }
+    #status {
+      margin: 0 0 14px;
+      min-height: 1.4em;
+      font-size: 13px;
+      color: var(--dim);
+      line-height: 1.45;
+    }
+    .load-progress {
+      position: relative;
+      margin: 0 auto;
+      width: 100%;
+      max-width: 340px;
+    }
+    .load-progress__meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 8px;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: rgba(163, 180, 154, 0.75);
+    }
+    #loading-progress-pct {
+      font-variant-numeric: tabular-nums;
+      color: var(--load-accent);
+      letter-spacing: 0.08em;
+    }
+    .load-progress__track {
+      --load-pct: 0;
+      position: relative;
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(230, 238, 225, 0.1);
+      box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45);
+      overflow: hidden;
+    }
+    .load-progress__fill {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 100%;
       height: 100%;
-      background: var(--amber);
-      animation: slide 1.4s ease-in-out infinite;
+      border-radius: inherit;
+      background: linear-gradient(90deg, var(--load-accent-dim), var(--load-accent) 45%, #ffe4b8 100%);
+      box-shadow: 0 0 16px rgba(242, 180, 91, 0.45);
+      transform: scaleX(var(--load-pct));
+      transform-origin: left center;
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
     }
-    #loading.error .bar { display: none; }
-    #error-detail { margin-top: 16px; color: var(--mist); }
-    @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
+    .load-progress__fill::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        105deg,
+        transparent 0%,
+        rgba(255, 255, 255, 0.32) 45%,
+        transparent 70%
+      );
+      transform: translateX(-120%);
+      animation: load-shine 2.2s ease-in-out infinite;
+    }
+    #loading.is-baking .load-progress__track::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.12), transparent);
+      animation: load-shine-fast 1.2s ease-in-out infinite;
+      pointer-events: none;
+    }
+    #loading.error .load-progress { display: none; }
+    #error-detail {
+      margin-top: 16px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      text-align: left;
+      font-size: 12px;
+      line-height: 1.5;
+      color: #ffd8d0;
+      background: rgba(90, 24, 20, 0.35);
+      border: 1px solid rgba(255, 120, 90, 0.25);
+    }
+    #error-detail:empty { display: none; }
+    @keyframes load-shine {
+      0% { transform: translateX(-120%); }
+      55%, 100% { transform: translateX(220%); }
+    }
+    @keyframes load-shine-fast {
+      0% { transform: translateX(-140%); opacity: 0.6; }
+      100% { transform: translateX(240%); opacity: 1; }
+    }
     @media (prefers-reduced-motion: reduce) {
-      #loading .bar::after { animation: none; width: 100%; opacity: 0.45; }
+      .load-progress__fill { transition-duration: 0.01ms; }
+      .load-progress__fill::after,
+      #loading.is-baking .load-progress__track::after { animation: none; }
     }
   </style>
 </head>
 <body>
   <div id="app"></div>
 
-  <div id="loading">
+  <div id="loading" role="dialog" aria-busy="true" aria-labelledby="loading-title" aria-describedby="status">
     <div class="card">
-      <h2>PZO Beta</h2>
-      <p id="status">Preparing...</p>
-      <div class="bar"></div>
+      <h2 id="loading-title">PZO Beta</h2>
+      <p class="load-tag">WebGPU showcase</p>
+      <p id="status">Preparing environment…</p>
+      <div class="load-progress" aria-hidden="false">
+        <div class="load-progress__meta">
+          <span>Loading</span>
+          <span id="loading-progress-pct">0%</span>
+        </div>
+        <div class="load-progress__track">
+          <div class="load-progress__fill" id="loading-progress-fill" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+        </div>
+      </div>
       <div id="error-detail"></div>
     </div>
   </div>
@@ -276,44 +355,179 @@
       <span><kbd>B</kbd> bandage</span>
       <span><kbd>U</kbd> hide HUD</span>
       <span>Follow: drag to orbit · Iso: wheel to zoom</span>
-      <span><a href="./index.html">Menu</a> / <kbd>Esc</kbd> launcher</span>
+      <span><a href="./index.html">Menu</a> / <kbd>Esc</kbd> · <a href="./spawn.html?new=1">New survivor</a></span>
     </div>
   </aside>
 
-  <button type="button" id="health-fab" title="Health (H)">100</button>
+  <button type="button" id="health-fab" title="Health panel (H)">100</button>
   <div id="health-toast" role="status"></div>
 
-  <aside id="health-panel" class="hidden" aria-label="Health panel">
-    <div class="health-head">
-      <h2>Health</h2>
-      <span id="health-wound-count">OK</span>
+  <div id="death-overlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="death-title">
+    <div class="death-card">
+      <h2 id="death-title">You died</h2>
+      <p id="death-body">This survivor is gone. Skills and gear on the body do not transfer — the world keeps going.</p>
+      <p id="death-meta" class="death-meta"></p>
+      <div class="death-actions">
+        <button type="button" class="primary" id="death-continue">Continue with new character</button>
+        <button type="button" id="death-menu">Main menu</button>
+      </div>
     </div>
-    <div id="health-bar-text">Overall 100%</div>
-    <div class="health-bar"><div id="health-bar-fill"></div></div>
-    <div class="health-grid">
-      <svg id="health-silhouette" viewBox="0 0 100 180" aria-hidden="true">
-        <ellipse data-part="head" cx="50" cy="18" rx="14" ry="16"/>
-        <rect data-part="neck" x="44" y="32" width="12" height="10" rx="3"/>
-        <rect data-part="torso" x="32" y="42" width="36" height="44" rx="6"/>
-        <rect data-part="l_arm" x="14" y="44" width="14" height="36" rx="5"/>
-        <rect data-part="r_arm" x="72" y="44" width="14" height="36" rx="5"/>
-        <rect data-part="l_hand" x="12" y="80" width="16" height="14" rx="4"/>
-        <rect data-part="r_hand" x="72" y="80" width="16" height="14" rx="4"/>
-        <rect data-part="l_leg" x="34" y="88" width="14" height="48" rx="5"/>
-        <rect data-part="r_leg" x="52" y="88" width="14" height="48" rx="5"/>
-      </svg>
-      <div id="health-part-list"></div>
+  </div>
+
+  <aside id="health-panel" class="hidden pzo-floating-panel is-centered" aria-label="EHR Medical Status">
+    <div class="ehr-frame">
+      <div class="window-header">
+        <span class="header-title" id="ehr-header-title">EHR MEDICAL STATUS</span>
+        <div class="header-status">
+          <span class="blood-type" id="ehr-header-meta">[O+]</span>
+          <div class="window-controls">
+            <button type="button" class="ctrl-btn pzo-pin-btn" id="pz-pin" title="Pin at this position" aria-pressed="false">📌</button>
+            <button type="button" class="ctrl-btn" id="pz-close" title="Close">X</button>
+          </div>
+        </div>
+      </div>
+      <div class="tabs-container">
+        <button type="button" class="tab-btn active" data-tab="vitals"><span class="tab-icon">📎</span> EHR</button>
+        <button type="button" class="tab-btn" data-tab="patient"><span class="tab-icon">👤</span> INFO</button>
+        <button type="button" class="tab-btn" data-tab="skills"><span class="tab-icon">⭐</span> SKILLS</button>
+        <button type="button" class="tab-btn" data-tab="health"><span class="tab-icon">🩺</span> HEALTH</button>
+        <button type="button" class="tab-btn" data-tab="protection"><span class="tab-icon">🛡️</span> ARMOR</button>
+        <button type="button" class="tab-btn" data-tab="temperature"><span class="tab-icon">🌡️</span> TEMP</button>
+      </div>
+      <div class="window-body">
+        <div class="tab-content active" id="content-vitals" data-pane="vitals">
+          <div class="blood-panel">
+            <div class="panel-heading">Blood Composition</div>
+            <div class="blood-row">
+              <span class="blood-bag-icon" id="ehr-blood-reset">🩸</span>
+              <div class="progress-bar-container">
+                <div class="bar-outer"><div class="bar-inner" id="blood-gauge"></div></div>
+                <span class="bar-percentage" id="blood-text">100%</span>
+              </div>
+            </div>
+            <div class="composition-metrics">
+              <div class="metric-group">
+                <span>Saline: <span class="metric-active">0mL (0%)</span></span>
+                <span>Conditions: <span id="conditions-count">0</span></span>
+                <span>Medications: 0</span>
+              </div>
+              <span id="volume-readout">5000mL / 5000mL</span>
+            </div>
+          </div>
+          <div class="dashboard-grid">
+            <div class="grid-panel vitals-body-panel">
+              <div class="vitals-overview-top">
+              <div class="panel-heading" style="font-size:11px">🩺 Overview</div>
+              <div class="healing-state">Healing: Active</div>
+              <div class="panel-heading" style="font-size:11px;margin-top:8px">❤️ Body Status</div>
+              <div class="progress-bar-container vitals-body-bar" style="margin-top:4px">
+                <div class="bar-outer" style="height:12px"><div class="bar-inner green" id="body-gauge" style="width:92%"></div></div>
+                <span class="bar-percentage green" id="body-pct-label" style="top:-14px">92%</span>
+              </div>
+              </div>
+              <div class="body-interactive-group">
+                <div class="body-diagram">
+                  <svg class="body-svg" viewBox="0 0 120 240">
+                    <path id="part-head" class="anatomy-part" d="M60,8 C53,8 48,13 48,19 C48,25 52,28 56,29 L56,33 L64,33 L64,29 C68,28 72,25 72,19 C72,13 67,8 60,8 Z"/>
+                    <path id="part-neck" class="anatomy-part" d="M56,33 L64,33 L65,39 L55,39 Z"/>
+                    <path id="part-chest" class="anatomy-part" d="M44,40 L76,40 L73,63 L47,63 Z"/>
+                    <path id="part-abs" class="anatomy-part" d="M47,64 L73,64 L71,85 L49,85 Z"/>
+                    <path id="part-groin" class="anatomy-part" d="M49,86 L71,86 L68,98 L52,98 Z"/>
+                    <path id="part-l-shoulder" class="anatomy-part" d="M37,41 L43,40 L45,49 L36,49 Z"/>
+                    <path id="part-l-uparm" class="anatomy-part" d="M35,50 L44,50 L43,73 L34,71 Z"/>
+                    <path id="part-l-forearm" class="anatomy-part" d="M34,72 L43,74 L40,102 L32,98 Z"/>
+                    <path id="part-l-hand" class="anatomy-part" d="M32,99 L40,103 L37,117 C35,115 30,104 32,99 Z"/>
+                    <path id="part-r-shoulder" class="anatomy-part" d="M77,40 L83,41 L84,49 L75,49 Z"/>
+                    <path id="part-r-uparm" class="anatomy-part" d="M76,50 L85,50 L86,71 L77,73 Z"/>
+                    <path id="part-r-forearm" class="anatomy-part" d="M77,74 L86,72 L88,98 L80,102 Z"/>
+                    <path id="part-r-hand" class="anatomy-part selected" d="M80,103 L88,99 L88,117 C90,111 83,105 80,103 Z"/>
+                    <path id="part-l-thigh" class="anatomy-part" d="M49,99 L59,99 L57,155 L45,152 Z"/>
+                    <path id="part-l-shin" class="anatomy-part" d="M45,153 L57,156 L54,222 L44,222 Z"/>
+                    <path id="part-l-foot" class="anatomy-part" d="M44,223 L54,223 L56,234 L41,234 Z"/>
+                    <path id="part-r-thigh" class="anatomy-part" d="M61,99 L71,99 L75,152 L63,155 Z"/>
+                    <path id="part-r-shin" class="anatomy-part" d="M63,156 L75,153 L76,222 L66,222 Z"/>
+                    <path id="part-r-foot" class="anatomy-part" d="M66,223 L76,223 L79,234 L64,234 Z"/>
+                  </svg>
+                </div>
+                <div class="status-legend-col">
+                  <div>
+                    <div class="legend-title">DIAGNOSTIC KEYS</div>
+                    <div class="legend-item"><div class="status-dot dot-bandaged"></div> Bandaged</div>
+                    <div class="legend-item"><div class="status-dot dot-dirty"></div> Dirty bandage</div>
+                    <div class="legend-item"><div class="status-dot dot-pain"></div> Pain / wound</div>
+                    <div class="legend-item"><div class="status-dot dot-infected"></div> Infected</div>
+                    <div class="legend-item"><div class="status-dot dot-bleeding"></div> Bleeding</div>
+                  </div>
+                  <div class="injury-report">
+                    <div class="legend-title" id="selected-label" style="color:#68bdff">Selected: Right Hand</div>
+                    <div id="injury-list"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="dashboard-right-col">
+              <div class="grid-panel" style="flex:1.2">
+                <div class="details-accent-header">DETAILS</div>
+                <div class="panel-heading" style="font-size:10px;color:#cf4c4c">ACTIVE CONDITIONS</div>
+                <div id="conditions-container"></div>
+              </div>
+              <div class="grid-panel"><div class="panel-heading" style="font-size:10px;color:#cf4c4c">ACTIVE MEDICATIONS</div><div class="check-icon">✔️ No active medications</div></div>
+              <div class="grid-panel"><div class="panel-heading" style="font-size:10px;color:#cf4c4c">SIDE EFFECTS</div><div class="inactive-label">No active side effects</div></div>
+            </div>
+          </div>
+          <div class="ehr-footer-hint">Drag title bar to move · 📌 pin · double-click title recenters · Bandages: <span id="pz-bandage-count">8</span></div>
+        </div>
+        <div id="content-patient" class="tab-content" data-pane="patient">
+          <dl class="info-grid">
+            <dt>Name</dt><dd id="info-name">Survivor</dd>
+            <dt>Profession</dt><dd id="info-profession">Survivalist</dd>
+            <dt>Weight</dt><dd id="info-weight">78 kg</dd>
+            <dt>Traits</dt><dd id="info-traits">—</dd>
+            <dt>Health</dt><dd id="info-health">100%</dd>
+            <dt>Active wounds</dt><dd id="info-wounds">0</dd>
+            <dt>Hours survived</dt><dd id="info-hours">0.0</dd>
+            <dt>Distance (km)</dt><dd id="info-distance">0.00</dd>
+            <dt>Zombie kills</dt><dd id="info-kills">0</dd>
+            <dt>Skill points</dt><dd id="info-skillpts">0</dd>
+          </dl>
+        </div>
+        <div id="content-skills" class="tab-content" data-pane="skills">
+          <div class="skills-viewport"><div class="skills-fit-host"><div id="skills-tree-root" class="skills-scale"></div></div></div>
+          <div class="skills-xp-footer">[SKILL POINTS: <span id="char-skill-points">0</span> / XP: <span id="char-global-xp">7,845</span>/10,000]</div>
+        </div>
+        <div id="content-health" class="tab-content" data-pane="health">
+          <div class="health-card-grid">
+            <div class="grid-panel"><div class="panel-heading">Cardiology / Stress</div><p>Overall: <strong id="health-tab-overall">100%</strong></p><p>Active wounds: <strong id="health-tab-wounds">0</strong></p></div>
+            <div class="grid-panel pz-doll-wrap-mini"><canvas id="health-doll-3d" width="320" height="200"></canvas></div>
+          </div>
+          <p class="pz-bandage-row">Bandages: <span id="pz-bandage-count-health">8</span></p>
+        </div>
+        <div id="content-protection" class="tab-content" data-pane="protection">
+          <p class="inactive-label" style="padding:8px 12px">Click ⇄ to cycle clothing per body region.</p>
+          <ul id="pz-protection-list"></ul>
+        </div>
+        <div id="content-temperature" class="tab-content" data-pane="temperature">
+          <div class="temp-panel">
+            <div class="temp-row"><span>Body temperature</span><strong id="temp-body">98.2°F</strong></div>
+            <div class="temp-bar"><div id="temp-body-bar" style="width:60%"></div></div>
+            <div class="temp-row"><span>Ambient</span><span id="temp-ambient">69.8°F</span></div>
+            <div class="temp-row"><span>Wetness</span><span id="temp-wet">0%</span></div>
+            <div class="temp-bar"><div id="temp-wet-bar" style="width:0%"></div></div>
+            <p class="temp-status ok" id="temp-status">Comfortable</p>
+            <div class="temp-actions">
+              <button type="button" id="btn-dry-off">Dry off</button>
+              <button type="button" id="btn-warm-up">Warm up</button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
-    <div id="health-inventory" title="Double-click: bandage worst injury">
-      Bandages · <span class="inv-count">8</span> <span style="opacity:0.7">(dbl-click)</span>
-    </div>
-    <div id="health-detail"></div>
-    <div id="health-actions">
-      <button type="button" id="health-bandage-btn">Bandage best</button>
-      <button type="button" id="health-treat-selected">Bandage selected</button>
-    </div>
-    <p id="health-hint">Walk into red floor zones to take damage. <kbd>H</kbd> toggle · <kbd>B</kbd> bandage.</p>
   </aside>
+
+  <div id="pz-treat-menu" class="hidden" role="menu">
+    <button type="button" data-action="bandage">Bandage selected part</button>
+    <button type="button" data-action="bandage-best">Bandage (worst injury)</button>
+  </div>
 
   <script type="importmap">
   {

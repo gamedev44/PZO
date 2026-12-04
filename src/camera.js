@@ -7,8 +7,8 @@ const tmpWorld = new THREE.Vector3();
 
 // Two camera modes share one set of keys (WASD / arrows):
 //  follow: the walk example's orbit camera. Drag to orbit, camera-relative movement.
-//  iso:    a fixed 45 degree isometric view (inspired by Project Zomboid). Movement follows the grid
-//          axes so W/A/S/D run diagonally on screen, and the wheel zooms.
+//  iso:    fixed isometric view (Project Zomboid–style). Camera stays on iso yaw/pitch; WASD moves along
+//          screen up/right on the ground. Wheel zooms.
 export function createCameraRig(camera, orbit, canvas, cfg) {
   let dist = THREE.MathUtils.clamp(
     cfg.camera.isoDistance ?? 18,
@@ -63,6 +63,21 @@ export function createCameraRig(camera, orbit, canvas, cfg) {
       camera.lookAt(focus);
     },
     // Fades walls and glazing that sit between the isometric camera and the player.
+    snapTo(playerPos) {
+      if (cfg.camera.mode === 'follow') {
+        orbit.target.set(playerPos.x, playerPos.y + 1, playerPos.z);
+        orbit.update();
+        return;
+      }
+      focus = new THREE.Vector3(playerPos.x, playerPos.y + 0.9, playerPos.z);
+      const yaw = cfg.camera.isoYaw * DEG;
+      const pitch = cfg.camera.isoPitch * DEG;
+      const horizontal = Math.cos(pitch) * dist;
+      const vertical = Math.sin(pitch) * dist;
+      tmpDesired.set(Math.sin(yaw) * horizontal, vertical, Math.cos(yaw) * horizontal).add(focus);
+      camera.position.copy(tmpDesired);
+      camera.lookAt(focus);
+    },
     cutaway(dt, meshes, playerPos) {
       if (cfg.camera.mode !== 'iso' || !cfg.camera.cutaway) return;
       const k = 1 - Math.exp(-10 * dt);

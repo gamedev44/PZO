@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PZO — Survivor Setup</title>
+  <link rel="stylesheet" href="src/spawn.css">
+</head>
+<body>
+  <div class="spawn-shell">
+    <header class="spawn-header">
+      <div>
+        <h1>SURVIVOR CREATION</h1>
+        <p id="spawn-world-banner" class="spawn-hint" style="margin:4px 0 0;color:#9a8080"></p>
+      </div>
+      <div id="points-readout" class="spawn-points">Trait points: 0</div>
+    </header>
+
+    <div class="spawn-grid">
+      <section class="spawn-panel">
+        <h2>Occupation</h2>
+        <div class="prof-list" id="prof-list"></div>
+      </section>
+
+      <section class="spawn-panel">
+        <h2>Traits</h2>
+        <p class="spawn-hint" style="margin:0 0 8px">Positive traits cost points; negative traits refund points. Balance must be exactly 0 (like Project Zomboid).</p>
+        <div class="trait-columns">
+          <div class="trait-col">
+            <h3>Available</h3>
+            <div class="trait-pool" id="trait-available"></div>
+          </div>
+          <div class="trait-col">
+            <h3>Chosen</h3>
+            <div class="trait-pool" id="trait-chosen"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="spawn-panel spawn-summary">
+        <h2>Identity</h2>
+        <label for="spawn-name">Forename</label>
+        <input id="spawn-name" type="text" maxlength="32" placeholder="Survivor" autocomplete="off">
+        <label for="spawn-level">Play area</label>
+        <select id="spawn-level"></select>
+        <label for="spawn-model">Appearance</label>
+        <select id="spawn-model">
+          <option value="soldier">Soldier (default)</option>
+          <option value="michelle">Michelle</option>
+          <option value="basp">BASP sandbox</option>
+        </select>
+        <label>Occupation traits</label>
+        <div class="trait-chips" id="prof-trait-chips">—</div>
+        <label>Your traits</label>
+        <div class="trait-chips" id="trait-chips">None</div>
+        <p class="spawn-hint">Both maps load in game.html — Neighborhood (isometric) or Greenhouse (WebGPU + full EHR).</p>
+      </section>
+    </div>
+
+    <footer class="spawn-footer">
+      <button type="button" id="btn-spawn-back">Main menu</button>
+      <button type="button" id="btn-spawn-play" class="primary" disabled>Enter Knox Event</button>
+    </footer>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+      "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+      "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module" src="src/spawn.js"></script>
+</body>
+</html>

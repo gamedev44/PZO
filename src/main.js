@@ -6,22 +6,51 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GUI } from 'three/addons/libs/lil-gui.module.min.js';
 import Stats from 'three/addons/libs/stats.module.js';
 import { CONFIG, loadSavedConfig, saveConfig, resetConfig, resolveBuild, probeBakeConfig, getPlayerCharacter, PLAYER_CHARACTERS, filterGodrayWindows } from './config.js';
+import {
+  writeSavestate, loadSavestate, downloadSavestateJson, importSavestateFromText, getSavestateStatus,
+} from './savestate.js';
 import { buildRoom } from './room.js';
-import { buildLighting, buildGlowPatch, updateLighting, bakeProbes, disposeProbes, updateSun, enableLensLightLayers } from './lighting.js';
+import { buildNeighborhood } from './levels/buildNeighborhood.js';
+import { NEIGHBORHOOD_POIS, drawNeighborhoodMap } from './mapProfiles/neighborhood.js';
+import { mountNeighborhoodHud } from './levels/neighborhoodLevel.js';
+import {
+  buildLighting, buildGlowPatch, updateLighting, disposeProbes, updateSun,
+  enableLensLightLayers, mountSporesOnStreetLamps,
+} from './lighting.js';
+import { getLevelProbeLayout } from './probeGlobal.js';
+import { createProbeVolumeBaker } from './probeVolumeBake.js';
 import { createPlayer } from './player.js';
+import { applySurfaceSnap } from './playerGround.js';
 import { createCameraRig } from './camera.js';
 import { createShafts, createPipeline } from './fx.js';
 import { loadPhysics, buildPhysicsDemo } from './physics.js';
 import { createCrowd } from './crowd.js';
 import { createLab } from './lab.js';
 import { attachPlayerLensLayer, createPlayerLensCamera, createPlayerLensController } from './playerIndicator.js';
-import { beginPixelObjectSnap, endPixelObjectSnap, resolveScenePixelSize } from './pixelSnap.js';
+import { beginPixelFrameSnap, endPixelFrameSnap, resolveScenePixelSize } from './pixelSnap.js';
 import {
   ensureHealthConfig, updateHealth, applyBandage, inflictWound, getWalkMultiplier, createHealthUI,
   BODY_PARTS, defaultHealthParts, partMeta,
 } from './health.js';
 import { createDamageZones } from './damageZones.js';
+import { tickCharacterSystems } from './characterSheet.js';
+import { ensureMetaConfig, createDeathUI } from './metaProgression.js';
+import { ensureWorldLevel } from './levels.js';
+import { createTacticalMinimap, ensureTacticalHud, getViewHeadingOnGround } from './tacticalMinimap.js';
+import { greenhousePoisFromConfig, drawGreenhouseMap } from './mapProfiles/greenhouse.js';
+import { createHealthDollPreview } from './healthPreview.js';
 import { assetUrl, assetDir } from './paths.js';
+import {
+  createFluffyTreeKit, setTreePalette, applyTreePaletteToScene, applyTreeScalesToScene,
+} from './fluffyTree.js';
+import { createSceneEditor } from './sceneEditor.js';
+import { resolveGameplaySpawn, applySpawnToPlayer } from './sceneEditorSpawn.js';
+import { createProbeStreamer } from './probeStreaming.js';
+import { createGrassField } from './foliageGrass.js';
+import { createFoliagePainter } from './foliagePainter.js';
+import { bindFoliageDevPanel } from './foliageDevPanel.js';
+import { extractFluffyGltfAssets } from './fluffyAssets.js';
+import { ensureDevQuickStart, shouldSkipStartup } from './devQuickStart.js';
 
 const $ = (id) => document.getElementById(id);
 const CROWD_CENTER = { x: 0, z: 10.5 };                     // courtyard in front of the doorway
@@ -33,8 +62,26 @@ function fail(title, nodes = []) {
   $('error-detail').replaceChildren(...nodes);
 }
 
+function setLoadProgress(pct, label) {
+  const n = Math.min(100, Math.max(0, pct));
+  const fill = document.getElementById('loading-progress-fill');
+  const track = document.querySelector('.load-progress__track');
+  const pctEl = document.getElementById('loading-progress-pct');
+  const scale = (n / 100).toFixed(4);
+  if (track) track.style.setProperty('--load-pct', scale);
+  if (fill) fill.setAttribute('aria-valuenow', String(Math.round(n)));
+  if (pctEl) pctEl.textContent = `${Math.round(n)}%`;
+  if (label) {
+    const st = $('status');
+    if (st) st.textContent = label;
+  }
+}
+
 function hideLoading() {
+  setLoadProgress(100, 'Ready');
   const el = $('loading');
+  el.classList.remove('is-baking');
+  el.setAttribute('aria-busy', 'false');
   el.classList.add('done');
   setTimeout(() => el.remove(), 900);
 }
@@ -43,22 +90,41 @@ async function loadAssets() {
   const gltf = new GLTFLoader();
   const tex = new THREE.TextureLoader();
   const playerChar = getPlayerCharacter();
-  const [hdr, playerGltf, michelle, suzanne, diffuse, normal, jolt] = await Promise.all([
+  const [hdr, playerGltf, michelle, suzanne, diffuse, normal, fluffyGltf, jolt] = await Promise.all([
     new HDRLoader().setPath(assetDir('assets/textures/equirectangular')).loadAsync('lobe.hdr'),
     gltf.loadAsync(assetUrl(playerChar.url)),
     gltf.loadAsync(assetUrl('assets/models/gltf/Michelle.glb')),
     new THREE.BufferGeometryLoader().setPath(assetDir('assets/models/json')).loadAsync('suzanne_buffergeometry.json'),
     tex.loadAsync(assetUrl('assets/textures/floors/FloorsCheckerboard_S_Diffuse.jpg')),
     tex.loadAsync(assetUrl('assets/textures/floors/FloorsCheckerboard_S_Normal.jpg')),
+    gltf.loadAsync(assetUrl('assets/models/gltf/fluffy/landscape-glb.glb')).catch(() => null),
     loadPhysics(),
   ]);
-  return { hdr, playerGltf, playerChar, michelle, suzanne, diffuse, normal, jolt };
+  return { hdr, playerGltf, playerChar, michelle, suzanne, diffuse, normal, jolt, fluffyGltf };
 }
 
 async function boot() {
-  if (!WebGPU.isAvailable()) return fail('This showcase needs WebGPU.', [WebGPU.getErrorMessage()]);
-
   loadSavedConfig();
+  ensureWorldLevel(CONFIG);
+  if (!CONFIG.spawn?.ready) {
+    if (shouldSkipStartup(CONFIG)) {
+      ensureDevQuickStart(CONFIG);
+    } else {
+      const next = CONFIG.spawn?.worldContinues ? './spawn.html?continue=1' : './spawn.html';
+      window.location.replace(new URL(next, window.location.href).href);
+      return;
+    }
+  }
+
+  const wantWebGL = CONFIG.renderer?.api === 'webgl';
+  const webgpuOk = WebGPU.isAvailable();
+  if (wantWebGL || (!webgpuOk && CONFIG.renderer?.allowWebGLFallback)) {
+    window.location.replace(new URL('./game-webgl.html', window.location.href).href);
+    return;
+  }
+  if (!webgpuOk) return fail('This showcase needs WebGPU (or enable WebGL fallback in CONFIG).', [WebGPU.getErrorMessage()]);
+  const isNeighborhood = CONFIG.world.levelId === 'neighborhood';
+  ensureMetaConfig(CONFIG);
   ensureHealthConfig(CONFIG);
   const { name: quality, B, features } = resolveBuild();
 
@@ -74,10 +140,10 @@ async function boot() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   $('app').appendChild(renderer.domElement);
-  $('status').textContent = 'Starting the GPU...';
+  setLoadProgress(8, 'Starting WebGPU renderer…');
   await renderer.init();
 
-  $('status').textContent = 'Loading models, textures and HDR light...';
+  setLoadProgress(22, 'Loading models, textures, and HDR…');
   let A;
   try {
     A = await loadAssets();
@@ -91,8 +157,16 @@ async function boot() {
   // Scene, environment, fog: the walk example's look, with the fog colour also as the background.
   const scene = new THREE.Scene();
   const fog = new THREE.Fog(CONFIG.fog.color, CONFIG.fog.near, CONFIG.fog.far);
+  if (isNeighborhood) {
+    scene.background = new THREE.Color(0x0b0f14);
+    fog.color.set(0x0b0f14);
+    fog.near = 8;
+    fog.far = 72;
+    if (CONFIG.camera.mode === 'follow') CONFIG.camera.mode = 'iso';
+  } else {
+    scene.background = new THREE.Color(CONFIG.fog.color);
+  }
   scene.fog = fog;
-  scene.background = new THREE.Color(CONFIG.fog.color);
   A.hdr.mapping = THREE.EquirectangularReflectionMapping;
   scene.environment = A.hdr;
   scene.environmentIntensity = CONFIG.env.intensity;
@@ -109,24 +183,165 @@ async function boot() {
   orbit.update();
   const rig = createCameraRig(camera, orbit, renderer.domElement, CONFIG);
 
-  $('status').textContent = 'Building the greenhouse...';
-  const world = buildRoom(scene, { diffuse: A.diffuse, normal: A.normal, cfg: CONFIG, B });
+  setLoadProgress(42, isNeighborhood ? 'Building suburban neighborhood…' : 'Building the greenhouse…');
+  if (isNeighborhood) mountNeighborhoodHud(CONFIG.character);
+  const fluffyTrees = isNeighborhood && A.fluffyGltf ? createFluffyTreeKit(A.fluffyGltf) : null;
+  const world = isNeighborhood
+    ? buildNeighborhood(scene, { cfg: CONFIG, B, fluffy: fluffyTrees })
+    : buildRoom(scene, { diffuse: A.diffuse, normal: A.normal, cfg: CONFIG, B });
+  const grassField = createGrassField(scene, CONFIG);
+  const fluffyExtract = A.fluffyGltf ? extractFluffyGltfAssets(A.fluffyGltf) : null;
+  if (CONFIG.foliage?.grass?.useGlbBladeTexture && fluffyExtract?.grassAlphaMap) {
+    grassField.setAlphaMap(fluffyExtract.grassAlphaMap);
+  }
+  if (CONFIG.foliage) grassField.applyFromConfig(CONFIG.foliage);
+  if (fluffyExtract?.meshNames?.length) {
+    console.info('[foliage] landscape-glb meshes:', fluffyExtract.meshNames.join(', '));
+  }
+  const applyTreeScales = () => {
+    const t = CONFIG.foliage?.trees;
+    if (t) applyTreeScalesToScene(scene, t);
+  };
+  const applyTreeColors = () => {
+    const t = CONFIG.foliage?.trees;
+    if (!t) return;
+    if (fluffyTrees) {
+      fluffyTrees.setPalette(t);
+      fluffyTrees.applyPaletteToScene(scene);
+    } else {
+      setTreePalette(t);
+      applyTreePaletteToScene(scene, t);
+    }
+    applyTreeScales();
+  };
+  applyTreeColors();
   const L = buildLighting(scene, B, CONFIG);
+  L.glowCenter = world.glowCenter;
+  if (isNeighborhood) {
+    mountSporesOnStreetLamps(L, scene, world.streetLampMounts);
+    L.bulb.intensity = 0;
+    L.warm.intensity = 0;
+    L.cool.intensity = 0;
+  }
   enableLensLightLayers(scene, L);
   const glow = buildGlowPatch(scene, world, L, B);
-  const player = createPlayer(scene, A.playerGltf, CONFIG, world.colliders);
+  const defaultSpawn = isNeighborhood ? { x: -2, z: 1 } : null;
+  const resolvedSpawn = resolveGameplaySpawn(CONFIG, defaultSpawn);
+  const walkSurfaces = () => (world.walkSurfaces?.length ? world.walkSurfaces : [world.ground]).filter(Boolean);
+  const player = createPlayer(scene, A.playerGltf, CONFIG, world.colliders, resolvedSpawn
+    ? { x: resolvedSpawn.x, y: resolvedSpawn.y ?? 0, z: resolvedSpawn.z }
+    : null);
+  if (resolvedSpawn?.facing != null) player.group.rotation.y = resolvedSpawn.facing;
+  if (CONFIG.player.surfaceSnap) {
+    const foot = CONFIG.player.footOffset ?? player.footOffset;
+    applySurfaceSnap(player.position, foot, walkSurfaces(), 0, 0, scene);
+  }
+  if (isNeighborhood) rig.set('iso');
   const playerLensCamera = features.wallLens ? createPlayerLensCamera(camera) : null;
   if (features.wallLens) attachPlayerLensLayer(player);
-  const crowd = createCrowd(scene, A.michelle, CONFIG, B, CROWD_CENTER);
+  const crowdCenter = isNeighborhood ? { x: -2, z: 1 } : CROWD_CENTER;
+  const crowd = createCrowd(scene, A.michelle, CONFIG, B, crowdCenter);
   const lab = createLab(scene, A.suzanne, CONFIG);
   const shafts = createShafts(scene, CONFIG, B);
   const pipeline = createPipeline(renderer, scene, camera, CONFIG, playerLensCamera ? { playerCamera: playerLensCamera } : null);
   applyPixelRatio();
   const playerLens = createPlayerLensController(CONFIG, playerLensCamera, pipeline.lensUniforms);
-  const healthUi = createHealthUI(CONFIG, { onChange: saveConfig });
+  const dollCanvas = document.getElementById('health-doll-3d');
+  let dollPreview = null;
+  if (dollCanvas) {
+    try {
+      dollPreview = await createHealthDollPreview(dollCanvas, player.group);
+    } catch (err) {
+      console.warn('Health doll preview disabled:', err);
+    }
+  }
+  const healthUi = createHealthUI(CONFIG, { onChange: saveConfig, dollPreview });
   healthUi.render();
+  const deathUi = createDeathUI(CONFIG, {
+    save: saveConfig,
+    onContinueWorld: () => {
+      window.location.assign(new URL('./spawn.html?continue=1', window.location.href).href);
+    },
+    onMainMenu: () => {
+      window.location.assign(new URL('./index.html', window.location.href).href);
+    },
+  });
+  deathUi.bind();
+  const sceneEditor = createSceneEditor({
+    scene,
+    camera,
+    renderer,
+    orbit,
+    rig,
+    getLevelId: () => CONFIG.world?.levelId ?? 'greenhouse',
+    config: CONFIG,
+    saveConfig,
+    getPlayer: () => player,
+    getWalkSurfaces: walkSurfaces,
+  });
+  if (world.editables?.length) sceneEditor.registerMany(world.editables);
+  const foliagePainter = createFoliagePainter({
+    renderer,
+    camera,
+    scene,
+    grass: grassField,
+    getGroundMeshes: walkSurfaces,
+    getLevelId: () => CONFIG.world?.levelId ?? (isNeighborhood ? 'neighborhood' : 'greenhouse'),
+    config: CONFIG,
+    onPaletteChange: applyTreeColors,
+    saveConfig,
+  });
+  foliagePainter.loadFromStorage();
+  if (isNeighborhood && grassField.blades.length === 0) {
+    const sc = CONFIG.foliage?.scatter ?? {};
+    const p = CONFIG.foliage?.painter;
+    const hw = sc.rectHalfW ?? 24;
+    const hd = sc.rectHalfD ?? 20;
+    const n = sc.count ?? 2400;
+    grassField.scatterRect(-6, 3, hw, hd, n, p);
+    grassField.scatterRect(14, -8, hw * 0.75, hd * 0.8, Math.round(n * 0.6), p);
+  }
+
   const hazardZones = createDamageZones(scene, CONFIG);
   hazardZones.setVisible(CONFIG.damageZones?.showMarkers !== false);
+  if (shafts.editables?.length) sceneEditor.registerMany(shafts.editables);
+  if (hazardZones.editables?.length) sceneEditor.registerMany(hazardZones.editables);
+  sceneEditor.setPersistHooks({
+    onScenePersist() {
+      shafts.syncAnchorsToConfig?.();
+      saveConfig();
+    },
+  });
+  sceneEditor.loadFromStorage();
+  sceneEditor.applyActiveSpawnToPlayer();
+  const tacticalHud = ensureTacticalHud(CONFIG);
+  const playerHeadingEuler = new THREE.Euler();
+  let tacticalMinimap = null;
+  if (tacticalHud.enabled !== false) {
+    tacticalMinimap = createTacticalMinimap({
+      settings: tacticalHud,
+      zoneCaption: isNeighborhood ? 'KNOX SUBURB' : 'GLASSHOUSE',
+      pois: isNeighborhood ? NEIGHBORHOOD_POIS : greenhousePoisFromConfig(CONFIG),
+      getPlayer: () => {
+        playerHeadingEuler.setFromQuaternion(player.group.quaternion, 'YXZ');
+        return {
+          x: player.position.x,
+          z: player.position.z,
+          heading: playerHeadingEuler.y,
+          viewHeading: getViewHeadingOnGround(camera),
+          mode: rig.mode,
+        };
+      },
+      drawMapLayer: (ctx) => (isNeighborhood ? drawNeighborhoodMap(ctx, world.roadAngle) : drawGreenhouseMap(ctx)),
+      onPing: (wx, wz) => {
+        player.position.set(wx, 0, wz);
+        if (CONFIG.player.surfaceSnap) {
+          const foot = CONFIG.player.footOffset > 0 ? CONFIG.player.footOffset : player.footOffset;
+          applySurfaceSnap(player.position, foot, walkSurfaces(), 0, 0, scene);
+        }
+      },
+    });
+  }
   const rendererSize = new THREE.Vector2();
   const physics = A.jolt ? buildPhysicsDemo(scene, A.jolt, CONFIG, B) : null;
   if (A.jolt) A.jolt.addScene(scene);   // after every physics mesh exists
@@ -135,35 +350,90 @@ async function boot() {
   let probeBakeBusy = false;
   let probeLiveAcc = 0;
   let pendingFullProbeBake = false;
+  let giBootDone = true;
+  let probeVolumeBaker = null;
+  if (CONFIG.probes.gi && !CONFIG.probes.streaming && CONFIG.probes.preBakeOnLoad !== false) {
+    pendingFullProbeBake = true;
+  }
 
-  const runProbeBake = (fullQuality) => {
-    if (probeBakeBusy || !CONFIG.probes.gi) return;
-    probeBakeBusy = true;
+  let probeStreamer = null;
+  if (CONFIG.probes.gi && CONFIG.probes.streaming) {
+    probeStreamer = createProbeStreamer({
+      L,
+      scene,
+      renderer,
+      getCfg: () => CONFIG,
+      getPlayerPos: () => player.position,
+      getCamera: () => camera,
+      getLevelId: () => CONFIG.world?.levelId ?? 'greenhouse',
+      bakeHide,
+      enableLensLayers: () => enableLensLightLayers(scene, L),
+    });
+    L.probes.streamer = probeStreamer;
+  }
+
+  const startProbeVolumeBake = (fullQuality = true) => {
+    if (probeStreamer) {
+      probeStreamer.rebakeAll(fullQuality);
+      CONFIG.probes.hasBake = true;
+      saveConfig();
+      return;
+    }
+    if (!CONFIG.probes.gi) return;
+    if (probeBakeBusy || probeVolumeBaker?.active) {
+      if (fullQuality) pendingFullProbeBake = true;
+      return;
+    }
+    probeVolumeBaker?.cancel();
     const bakeCfg = probeBakeConfig(CONFIG, fullQuality);
-    const label = fullQuality ? 'Applying probe bake…' : 'Updating probe preview…';
-    $('status').textContent = label;
-    bakeProbes(L, renderer, scene, bakeCfg, bakeHide())
-      .then(() => {
+    const levelId = CONFIG.world?.levelId ?? (isNeighborhood ? 'neighborhood' : 'greenhouse');
+    const layout = getLevelProbeLayout(levelId);
+    $('loading')?.classList.add('is-baking');
+    $('status').textContent = fullQuality ? 'Baking probe volume…' : 'Updating probe preview…';
+    probeBakeBusy = true;
+    probeVolumeBaker = createProbeVolumeBaker({
+      L,
+      renderer,
+      scene,
+      cfg: bakeCfg,
+      layout,
+      hideMeshes: bakeHide(),
+      onProgress(t) {
+        const pct = 72 + t * 22;
+        if (!$('loading')?.classList.contains('done')) {
+          setLoadProgress(pct, `Baking probe volume… ${Math.round(pct)}%`);
+        }
+      },
+      onComplete() {
         CONFIG.probes.hasBake = true;
         saveConfig();
         enableLensLightLayers(scene, L);
-        $('status').textContent = fullQuality ? 'Probe bake applied' : 'Probe preview updated';
-      })
-      .catch((err) => {
-        console.error(err);
-        $('status').textContent = 'Probe bake failed (see console)';
-      })
-      .finally(() => {
         probeBakeBusy = false;
-      });
+        $('loading')?.classList.remove('is-baking');
+        $('status').textContent = 'Probe volume ready';
+        if (!$('loading')?.classList.contains('done')) setLoadProgress(96, 'Probe volume ready');
+      },
+      onError() {
+        probeBakeBusy = false;
+        $('loading')?.classList.remove('is-baking');
+        $('status').textContent = 'Probe bake failed — direct lighting only';
+      },
+    });
+    probeVolumeBaker.start();
   };
+
+  const runProbeBake = (fullQuality) => startProbeVolumeBake(fullQuality);
 
   const applyProbeBake = () => {
     pendingFullProbeBake = true;
   };
 
   const clearProbeBake = () => {
-    disposeProbes(L, scene);
+    if (probeStreamer) {
+      probeStreamer.dispose();
+      L.probes.streamer = null;
+      probeStreamer = null;
+    } else disposeProbes(L, scene);
     CONFIG.probes.hasBake = false;
     saveConfig();
     probeLiveAcc = 0;
@@ -174,9 +444,13 @@ async function boot() {
 
   if (CONFIG.probes.gi) {
     enableLensLightLayers(scene, L);
-    $('status').textContent = CONFIG.probes.livePreview
-      ? 'Live probe GI — moves/sun/lamps refresh on a timer'
-      : 'Probe GI on — use Apply bake in dev panel';
+    $('status').textContent = CONFIG.probes.streaming
+      ? 'Probe GI — streaming tiles (dev)'
+      : CONFIG.probes.preBakeOnLoad
+        ? 'Probe GI — baking global grid…'
+        : CONFIG.probes.livePreview
+        ? 'Live probe GI — moves/sun/lamps refresh on a timer'
+        : 'Probe GI on — use Apply bake in dev panel';
     probeLiveAcc = CONFIG.probes.liveIntervalSec ?? 0.75;
   } else {
     disposeProbes(L, scene);
@@ -197,6 +471,8 @@ async function boot() {
   const refreshGui = () => gui && gui.controllersRecursive().forEach((c) => c.updateDisplay());
 
   addEventListener('keydown', (e) => {
+    if (sceneEditor.handleKey(e, typing(e))) return;
+    if (foliagePainter.handleKey(e, typing(e))) return;
     if (typing(e)) return;
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
     held.add(e.code);
@@ -224,7 +500,7 @@ async function boot() {
       healthUi.render();
       saveConfig();
     }
-    if (e.code === 'Escape') { saveConfig(); window.location.assign(new URL('index.html', window.location.href)); }
+    if (e.code === 'Escape') { saveConfig(); window.location.assign(new URL('index.html', window.location.href).href); }
   });
   addEventListener('keyup', (e) => held.delete(e.code));
   addEventListener('blur', () => held.clear());
@@ -240,10 +516,16 @@ async function boot() {
   document.body.appendChild(stats.dom);
   function applyScene() {
     scene.fog = CONFIG.fog.enabled ? fog : null;
-    fog.color.set(CONFIG.fog.color);
     fog.near = CONFIG.fog.near;
     fog.far = CONFIG.fog.far;
-    scene.background.set(CONFIG.fog.color);
+    if (isNeighborhood) {
+      const nbBg = 0x0b0f14;
+      scene.background.set(nbBg);
+      fog.color.set(nbBg);
+    } else {
+      fog.color.set(CONFIG.fog.color);
+      scene.background.set(CONFIG.fog.color);
+    }
     scene.environment = CONFIG.env.enabled ? A.hdr : null;
     scene.environmentIntensity = CONFIG.env.intensity;
     renderer.toneMappingExposure = CONFIG.renderer.exposure;
@@ -292,6 +574,69 @@ async function boot() {
     console.log(json);
     navigator.clipboard?.writeText(json).catch(() => {});
   };
+
+  const savestateInfo = { latest: '—', slots: 0 };
+  const refreshSavestateInfo = () => {
+    const s = getSavestateStatus();
+    savestateInfo.latest = s.hasLatest
+      ? `${s.label ?? 'Save'} · ${new Date(s.savedAt).toLocaleString()}`
+      : 'No snapshot yet';
+    savestateInfo.slots = s.slots.length;
+  };
+  refreshSavestateInfo();
+
+  const fsave = gui.addFolder('Savestate (local JSON)');
+  const namedSlot = { id: 'my-tune-1' };
+  fsave.add({
+    saveAll: () => {
+      const r = writeSavestate({ label: 'All settings', slotId: 'latest' });
+      refreshSavestateInfo();
+      $('status').textContent = r.ok ? 'Saved all settings (config + grass paint + layout)' : `Save failed: ${r.error}`;
+    },
+  }, 'saveAll').name('Save all settings now');
+  fsave.add({
+    loadLatest: () => {
+      const r = loadSavestate('latest', { reloadPage: true });
+      if (!r.ok) $('status').textContent = r.error ?? 'Nothing to load';
+    },
+  }, 'loadLatest').name('Load latest (reload page)');
+  fsave.add({
+    download: () => {
+      downloadSavestateJson('PZO export');
+      $('status').textContent = 'Savestate JSON downloaded';
+    },
+  }, 'download').name('Download .json backup');
+  fsave.add({
+    importFile: () => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.json,application/json';
+      input.onchange = async () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        const r = importSavestateFromText(await file.text(), { reloadPage: true });
+        if (!r.ok) $('status').textContent = `Import failed: ${r.error}`;
+      };
+      input.click();
+    },
+  }, 'importFile').name('Import .json (reload)');
+  fsave.add(namedSlot, 'id').name('Named slot id');
+  fsave.add({
+    saveNamed: () => {
+      const r = writeSavestate({ label: namedSlot.id, slotId: namedSlot.id });
+      refreshSavestateInfo();
+      $('status').textContent = r.ok ? `Saved slot “${namedSlot.id}”` : r.error;
+    },
+  }, 'saveNamed').name('Save to named slot');
+  fsave.add({
+    loadNamed: () => {
+      const r = loadSavestate(namedSlot.id, { reloadPage: true });
+      if (!r.ok) $('status').textContent = r.error ?? 'Slot missing';
+    },
+  }, 'loadNamed').name('Load named slot (reload)');
+  fsave.add(savestateInfo, 'latest').name('Latest snapshot').listen().disable();
+  fsave.add(savestateInfo, 'slots').name('Named slots kept').listen().disable();
+  fsave.open();
 
   const fq = gui.addFolder('Quality & budgets (reloads)');
   on(fq.add(CONFIG, 'quality', ['auto', 'potato', 'low', 'medium', 'high', 'ultra']).name('Quality preset'), reload);
@@ -344,10 +689,25 @@ async function boot() {
     if (!CONFIG.probes.gi) clearProbeBake();
     else probeLiveAcc = 0;
   });
-  on(fp.add(CONFIG.probes, 'livePreview').name('Live preview (auto rebake)'));
+  on(fp.add(CONFIG.probes, 'livePreview').name('Live preview (legacy static grid only)'));
   on(fp.add(CONFIG.probes, 'liveIntervalSec', 0.25, 3, 0.05).name('Live interval (sec)'));
   on(fp.add(CONFIG.probes, 'liveCubemap', 6, 24, 1).name('Live cubemap size'));
   on(fp.add(CONFIG.probes, 'liveBounces', 0, 2, 1).name('Live bounces'));
+  on(fp.add(CONFIG.probes, 'preBakeOnLoad').name('Pre-bake global GI on load (reload)'));
+  on(fp.add(CONFIG.probes, 'streaming').name('Streaming tiles (experimental)'));
+  on(fp.add(CONFIG.probes, 'maxActiveGrids', 1, 4, 1).name('Max active grids (visible)'));
+  on(fp.add(CONFIG.probes, 'frustumCull').name('Cull off-screen tiles'));
+  on(fp.add(CONFIG.probes, 'cellSpacing', 8, 20, 1).name('World cell spacing (m)'));
+  on(fp.add(CONFIG.probes, 'cellLoadRadius', 1, 4, 1).name('Cells to preload around player'));
+  on(fp.add(CONFIG.probes, 'viewDepthMax', 8, 48, 1).name('Max tile distance (m)'));
+  on(fp.add(CONFIG.probes, 'volumeX', 4, 18, 0.5).name('Tile width X'));
+  on(fp.add(CONFIG.probes, 'volumeY', 2, 10, 0.5).name('Tile height Y'));
+  on(fp.add(CONFIG.probes, 'volumeZ', 4, 18, 0.5).name('Tile depth Z'));
+  on(fp.add(CONFIG.probes, 'probesX', 2, 6, 1).name('Probes along X'));
+  on(fp.add(CONFIG.probes, 'probesY', 1, 4, 1).name('Probes along Y'));
+  on(fp.add(CONFIG.probes, 'probesZ', 2, 6, 1).name('Probes along Z'));
+  on(fp.add(CONFIG.probes, 'followY', 0.5, 6, 0.1).name('Tile center Y'));
+  on(fp.add(CONFIG.probes, 'bakeFar', 6, 24, 0.5).name('Bake capture far (once per tile)'));
   on(fp.add(CONFIG.probes, 'helper').name('Show probe grid'));
   on(fp.add(CONFIG.probes, 'intensity', 0, 4, 0.05).name('Probe intensity'));
   on(fp.add(CONFIG.probes, 'resolution', 2, 12, 1).name('Resolution (apply bake)'));
@@ -373,24 +733,44 @@ async function boot() {
   on(fc.add(CONFIG.camera, 'cutaway').name('Wall cutaway'));
   on(fc.add(CONFIG.camera, 'cutawayOpacity', 0, 1, 0.01).name('Cutaway opacity'));
 
-  const fpx = gui.addFolder('Pixelation (post)');
-  on(fpx.add(CONFIG.pixelate, 'enabled').name('Pixelate on'), () => toggleSnapCtrls(CONFIG.pixelSnap.enabled));
-  on(fpx.add(CONFIG.pixelate, 'pixelSizeNear', 1, 8, 1).name('Pixel size (close / zoom in)'));
-  on(fpx.add(CONFIG.pixelate, 'lightPixelSize', 4, 6, 0.5).name('Pixel size (lights / beams)'));
-  on(fpx.add(CONFIG.pixelate, 'normalEdgeStrength', 0, 2, 0.05).name('Normal edge'));
-  on(fpx.add(CONFIG.pixelate, 'depthEdgeStrength', 0, 1, 0.05).name('Depth edge'));
-  on(fpx.add(CONFIG.pixelate, 'edgeSkipLuma', 0.15, 0.85, 0.02).name('Skip edges on bright'));
-
-  const fps = fpx.addFolder('Pixel snap (player)');
+  const fpx = gui.addFolder('Pixelation (official pass)');
+  CONFIG.pixelSnap = CONFIG.pixelSnap || {};
+  const syncPixelGui = () => {
+    const px = { ...CONFIG.pixelate, scenePixelSize: resolveScenePixelSize(CONFIG.pixelate, camera, player.position, rig) };
+    pipeline.syncPixelFromConfig?.(px);
+  };
+  on(fpx.add(CONFIG.pixelate, 'enabled').name('Pixelate on'), () => { toggleSnapCtrls(); syncPixelGui(); });
+  on(fpx.add(CONFIG.pixelate, 'pixelSize', 1, 16, 1).name('Pixel size'), syncPixelGui);
+  on(fpx.add(CONFIG.pixelate, 'dynamicPixelSize').name('Zoom-based pixel size'), syncPixelGui);
+  on(fpx.add(CONFIG.pixelate, 'pixelSizeNear', 1, 8, 1).name('Pixel size (close)'), syncPixelGui);
+  on(fpx.add(CONFIG.pixelate, 'pixelSizeFarMin', 2, 8, 1).name('Pixel size far (min)'), syncPixelGui);
+  on(fpx.add(CONFIG.pixelate, 'pixelSizeFarMax', 2, 12, 1).name('Pixel size far (max)'), syncPixelGui);
+  on(fpx.add(CONFIG.pixelate, 'normalEdgeStrength', 0, 2, 0.05).name('Normal edge strength'), syncPixelGui);
+  on(fpx.add(CONFIG.pixelate, 'depthEdgeStrength', 0, 1, 0.05).name('Depth edge strength'), syncPixelGui);
+  const fps = fpx.addFolder('Pixel snapping');
   const snapMaster = fps.add(CONFIG.pixelSnap, 'enabled').name('Enable snapping');
-  const toggleSnapCtrls = (enabled) => fps.controllers.forEach((c) => { if (c !== snapMaster) c.enable(enabled && CONFIG.pixelate.enabled); });
-  snapMaster.onChange((v) => toggleSnapCtrls(v));
-  on(fps.add(CONFIG.pixelSnap, 'pixelAlignedObjects').name('Snap player to grid'));
-  on(fps.add(CONFIG.pixelSnap, 'rotationSnap', 0, 90, 1).name('Rotation snap (deg, 0=off)'));
-  toggleSnapCtrls(CONFIG.pixelSnap.enabled);
+  const toggleSnapCtrls = () => fps.controllers.forEach((c) => {
+    if (c !== snapMaster) c.enable(CONFIG.pixelSnap.enabled && CONFIG.pixelate.enabled);
+  });
+  snapMaster.onChange(toggleSnapCtrls);
+  on(fps.add(CONFIG.pixelSnap, 'pixelAlignedPanning').name('Pixel-aligned panning'));
+  on(fps.add(CONFIG.pixelSnap, 'pixelAlignedObjects').name('Pixel-aligned objects (player)'));
+  on(fps.add(CONFIG.pixelSnap, 'snapWhileMoving').name('Pixel snap while moving'));
+  on(fps.add(CONFIG.pixelSnap, 'rotationSnap', 0, 90, 1).name('Object rotation snap (deg)'));
+  on(fps.add(CONFIG.pixelSnap, 'cameraRotationSnap', 0, 90, 1).name('Camera rotation snap (deg)'));
+  on(fps.add(CONFIG.pixelSnap, 'cameraZoomSnap', 0, 1, 0.05).name('Camera zoom snap (0=off)'));
+  toggleSnapCtrls();
+
+  const frApi = gui.addFolder('Renderer API');
+  frApi.add({ api: CONFIG.renderer.api ?? 'auto' }, 'api').name('Active (reload)').disable();
+  on(frApi.add(CONFIG.renderer, 'api', ['auto', 'webgpu', 'webgl']).name('Backend'), reload);
+  on(frApi.add(CONFIG.renderer, 'allowWebGLFallback').name('Redirect to WebGL if no GPU'));
 
   const fpl = gui.addFolder('Character');
-  on(fpl.add(CONFIG.player, 'character', Object.keys(PLAYER_CHARACTERS)).name('Model preset (reload)'), reload);
+  on(fpl.add(CONFIG.player, 'character', Object.keys(PLAYER_CHARACTERS)).name('Model preset (reload)'), () => {
+    reload();
+    setTimeout(() => dollPreview?.rebuild(player.group), 500);
+  });
   fpl.add({ active: A.playerChar.label }, 'active').name('Active model').disable();
   on(fpl.add(CONFIG.player, 'walkVelocity', 0, 8, 0.1).name('Walk speed'));
   on(fpl.add(CONFIG.player, 'runVelocity', 0, 12, 0.1).name('Run speed'));
@@ -399,6 +779,9 @@ async function boot() {
   on(fpl.add(CONFIG.player, 'syncTransitions').name('Synced blends'));
   on(fpl.add(CONFIG.player, 'radius', 0.1, 0.6, 0.01).name('Collision radius'));
   on(fpl.add(CONFIG.player, 'skeleton').name('Show skeleton'));
+  on(fpl.add(CONFIG.player, 'surfaceSnap').name('Surface snap (feet to ground)'));
+  on(fpl.add(CONFIG.player, 'surfaceSnapSmooth', 0, 48, 1).name('Surface snap smooth'));
+  on(fpl.add(CONFIG.player, 'footOffset', 0, 3, 0.01).name('Foot offset override'));
 
   const find = gui.addFolder('Wall lens (post, when occluded)');
   on(find.add(CONFIG.playerIndicator, 'enabled').name('Porthole on'));
@@ -470,15 +853,66 @@ async function boot() {
   fhp.add({ biteArm: () => { inflictWound(CONFIG, 'r_arm', 'bite'); healthUi.render(); saveConfig(); } }, 'biteArm').name('Test: bite R arm');
   fhp.add({ fractureLeg: () => { inflictWound(CONFIG, 'r_leg', 'laceration', { fracture: true, bleeding: true }); healthUi.render(); saveConfig(); } }, 'fractureLeg').name('Test: fracture R leg');
   fhp.add({ healAll: () => { CONFIG.health.overall = 100; CONFIG.health.parts = defaultHealthParts(); healthUi.say('Cleared wounds.'); healthUi.render(); saveConfig(); } }, 'healAll').name('Reset all wounds');
+  fhp.add({
+    simulateDeath: () => {
+      CONFIG.health.overall = 0;
+      deathUi.show({ cause: 'Dev: fatal damage', position: { x: player.position.x, z: player.position.z } });
+    },
+  }, 'simulateDeath').name('Test: death / wipe rules');
   fhp.add({ openPanel: () => { CONFIG.health.panelOpen = true; healthUi.render(); } }, 'openPanel').name('Open health panel');
   if (CONFIG.damageZones) {
     on(fhp.add(CONFIG.damageZones, 'enabled').name('Hazard zones on'));
     on(fhp.add(CONFIG.damageZones, 'showMarkers').name('Show zone markers'), (v) => hazardZones.setVisible(v));
   }
 
+  const fdev = gui.addFolder('Dev shortcuts');
+  CONFIG.dev = CONFIG.dev || { skipStartup: false };
+  on(fdev.add(CONFIG.dev, 'skipStartup').name('Skip spawn → play in-place'));
+  fdev.add({
+    note: 'Also ?dev=1 on game.html URL',
+  }, 'note').name('Hint').disable();
+
   const fx = gui.addFolder('Display');
   on(fx.add(CONFIG, 'hud').name('Show HUD (U)'));
   on(fx.add(CONFIG, 'stats').name('Show FPS'));
+  if (CONFIG.tacticalHud) {
+    const ft = gui.addFolder('Tactical minimap');
+    on(ft.add(CONFIG.tacticalHud, 'enabled').name('Minimap on (M)'), reload);
+    on(ft.add(CONFIG.tacticalHud, 'autoRotate').name('Rotate with heading'));
+    on(ft.add(CONFIG.tacticalHud, 'compass').name('Compass badges'));
+    on(ft.add(CONFIG.tacticalHud, 'zoom', 2, 8.5, 0.1).name('Zoom scale'));
+  }
+  const fse = gui.addFolder('Scene editor');
+  fse.add({ open: () => sceneEditor.setEnabled(true) }, 'open').name('Open panel (`)');
+  fse.add({ toggle: () => sceneEditor.toggle() }, 'toggle').name('Toggle (`)');
+  fse.add({ log: () => console.log(JSON.stringify(sceneEditor.serialize(), null, 2)) }, 'log').name('Log layout JSON');
+  fse.add({ save: () => { localStorage.setItem(`pzo.sceneLayout.v1.${CONFIG.world?.levelId ?? 'greenhouse'}`, JSON.stringify(sceneEditor.serialize(), null, 2)); } }, 'save').name('Save to browser');
+  fse.add({ load: () => sceneEditor.loadFromStorage() }, 'load').name('Load saved');
+
+  bindFoliageDevPanel(gui, {
+    CONFIG, on, saveConfig, grassField, fluffyTrees, foliagePainter, applyTreeColors, applyTreeScales, player, scene,
+  });
+
+  const fwl = gui.addFolder('World / level');
+  const activeLevel = CONFIG.world.levelId === 'neighborhood' ? 'neighborhood' : 'greenhouse';
+  fwl.add({ level: activeLevel }, 'level').name('Active map').disable();
+  if (activeLevel === 'greenhouse') {
+    fwl.add({
+      neighborhood: () => {
+        CONFIG.world.levelId = 'neighborhood';
+        saveConfig();
+        reload();
+      },
+    }, 'neighborhood').name('Switch → Neighborhood (reload)');
+  } else {
+    fwl.add({
+      greenhouse: () => {
+        CONFIG.world.levelId = 'greenhouse';
+        saveConfig();
+        reload();
+      },
+    }, 'greenhouse').name('Switch → Greenhouse (reload)');
+  }
 
   // ---- loop -------------------------------------------------------------------------
   const timer = new THREE.Timer();
@@ -496,9 +930,71 @@ async function boot() {
 
     if (pendingFullProbeBake) {
       pendingFullProbeBake = false;
-      runProbeBake(true);
+      startProbeVolumeBake(true);
     }
-    if (CONFIG.probes.gi && CONFIG.probes.livePreview && !probeBakeBusy) {
+    if (probeVolumeBaker?.active) {
+      probeVolumeBaker.tick();
+    }
+    applyScene();
+    const walkMul = CONFIG.health?.enabled ? getWalkMultiplier(CONFIG) : 1;
+    const healthResult = updateHealth(CONFIG, dt);
+    if (healthResult?.died && !deathUi.active) {
+      deathUi.show({
+        cause: healthResult.cause,
+        position: { x: player.position.x, z: player.position.z },
+      });
+    }
+    const alive = CONFIG.spawn?.ready && CONFIG.character && !deathUi.active;
+    if (alive) {
+      tickCharacterSystems(CONFIG, dt, {
+        running: keys[2] > 0 && walkMul > 0.4,
+        inFog: CONFIG.fog?.enabled && CONFIG.health?.enabled,
+      });
+      if (keys[0] || keys[1]) {
+        CONFIG.character.stats.distanceKm += dt * (keys[2] ? 0.0048 : 0.0022);
+      }
+    }
+    healthUi.tickToast(dt);
+    renderer.getSize(rendererSize);
+    hazardZones.update(dt, player.position, CONFIG, camera, rendererSize, ({ zone, part }) => {
+      healthUi.toast(`${zone.label} — ${partMeta(part).label}`);
+      if (zone.id === 'spores') {
+        CONFIG.character.temperature.wetness = Math.min(100, CONFIG.character.temperature.wetness + 15);
+      }
+      CONFIG.health.panelOpen = true;
+      healthUi.render();
+      saveConfig();
+    });
+    if (alive && !sceneEditor.blocksGameplay() && !foliagePainter.blocksGameplay()) {
+      player.update(dt, keys, rig.mode, camera, orbit.getAzimuthalAngle(), walkMul);
+      if (CONFIG.player.surfaceSnap) {
+        const foot = CONFIG.player.footOffset > 0 ? CONFIG.player.footOffset : player.footOffset;
+        applySurfaceSnap(
+          player.position,
+          foot,
+          walkSurfaces(),
+          CONFIG.player.surfaceSnapSmooth ?? 22,
+          dt,
+          scene,
+        );
+      }
+    }
+    if (tacticalMinimap) tacticalMinimap.update(t);
+    if (CONFIG.health?.panelOpen && CONFIG.character?.activeTab === 'health') dollPreview?.render();
+    sceneEditor.updateViewport(dt, keys, held);
+    if (!sceneEditor.blocksCameraRig()) {
+      rig.update(dt, player.position);
+    }
+    if (probeStreamer) {
+      probeStreamer.update(dt);
+      probeBakeBusy = probeStreamer.isBusy();
+    } else if (
+      CONFIG.probes.gi
+      && CONFIG.probes.livePreview
+      && !probeBakeBusy
+      && !probeVolumeBaker?.active
+      && CONFIG.probes.hasBake
+    ) {
       probeLiveAcc += dt;
       if (probeLiveAcc >= (CONFIG.probes.liveIntervalSec ?? 0.75)) {
         probeLiveAcc = 0;
@@ -506,28 +1002,23 @@ async function boot() {
       }
     }
     if (probeBakeInfo) {
-      probeBakeInfo.text = CONFIG.probes.hasBake
-        ? (probeBakeBusy ? 'updating…' : CONFIG.probes.livePreview ? 'live + baked' : 'baked')
-        : (probeBakeBusy ? 'preview…' : 'none');
+      probeBakeInfo.text = CONFIG.probes.streaming
+        ? (probeBakeBusy ? 'baking tile…' : 'view cull')
+        : CONFIG.probes.hasBake
+          ? (probeBakeBusy ? 'updating…' : CONFIG.probes.livePreview ? 'live + baked' : 'baked')
+          : (probeBakeBusy ? 'preview…' : 'none');
     }
-    applyScene();
-    const walkMul = CONFIG.health?.enabled ? getWalkMultiplier(CONFIG) : 1;
-    updateHealth(CONFIG, dt);
-    healthUi.tickToast(dt);
-    renderer.getSize(rendererSize);
-    hazardZones.update(dt, player.position, CONFIG, camera, rendererSize, ({ zone, part }) => {
-      healthUi.toast(`${zone.label} — ${partMeta(part).label}`);
-      CONFIG.health.panelOpen = true;
-      healthUi.render();
-      saveConfig();
-    });
-    player.update(dt, keys, rig.mode, camera, orbit.getAzimuthalAngle(), walkMul);
-    rig.update(dt, player.position);
     if (CONFIG.camera.cutaway && rig.mode === 'iso') rig.cutaway(dt, world.cutaway, player.position);
     if (pipeline.lensUniforms) playerLens.update(dt, camera, player.position, world.occluders);
-    updateLighting(L, CONFIG, t);
+    updateLighting(L, CONFIG, t, world.glowCenter);
+    if (fluffyTrees) fluffyTrees.update(t, L.travel);
+    if (CONFIG.foliage?.grass?.enabled !== false) grassField.update(t);
     if (CONFIG.shafts.enabled || CONFIG.lamps.skylights) {
-      shafts.update(dt, L.travel, CONFIG.shafts, rig.mode === 'iso');
+      try {
+        shafts.update(dt, L.travel, CONFIG.shafts, rig.mode === 'iso');
+      } catch (err) {
+        console.error('[PZO] shaft update failed:', err);
+      }
     }
     const godrayFiltered = filterGodrayWindows(world.godrayWindows, CONFIG.godRays.windowSet);
     const godrayWinPts = [];
@@ -544,11 +1035,18 @@ async function boot() {
     if (CONFIG.lab.enabled) lab.update(dt);
     if (physics && CONFIG.physics.enabled) physics.update(dt);
     if (CONFIG.crowd.enabled) crowd.update(renderer, t);
-    const snapped = CONFIG.pixelate.enabled
-      ? beginPixelObjectSnap(CONFIG, renderer, camera, player.group, scenePixelSize)
-      : false;
+    const lookTarget = new THREE.Vector3(player.position.x, player.position.y + 0.9, player.position.z);
+    const playerMoving = alive && (keys[0] !== 0 || keys[1] !== 0);
+    const snapState = beginPixelFrameSnap(CONFIG, renderer, camera, {
+      playerGroup: player.group,
+      orbit,
+      rig,
+      pixelSize: scenePixelSize,
+      isoFocus: lookTarget,
+      playerMoving,
+    });
     pipeline.render();
-    endPixelObjectSnap(player.group, snapped);
+    endPixelFrameSnap(camera, player.group, snapState);
     if (CONFIG.stats) stats.update();
 
     const instFps = dt > 0 ? 1 / dt : fpsEma;
@@ -570,7 +1068,7 @@ async function boot() {
       }
     }
 
-    if (!ready) {
+    if (!ready && giBootDone) {
       ready = true;
       hideLoading();
     }
@@ -581,13 +1079,17 @@ async function boot() {
       if (CONFIG.health?.enabled) healthUi.render();
     }
   }
+  setLoadProgress(88, 'Starting simulation…');
   renderer.setAnimationLoop(frame);
 
   // Everything is reachable from the console: window.SHOWCASE.CONFIG, .player, .lab, .rebake(), ...
   window.SHOWCASE = {
     CONFIG, renderer, scene, camera, orbit, world, lighting: L, player, crowd, lab, shafts, pipeline,
     physics, rig, glow, playerLens, quality, rebake, applyProbeBake, clearProbeBake, healthUi, hazardZones,
-    applyBandage, inflictWound,
+    applyBandage, inflictWound, sceneEditor, foliagePainter, grassField, probeStreamer,
+    saveAllSettings: () => writeSavestate({ label: 'Console', slotId: 'latest' }),
+    loadLatestSavestate: () => loadSavestate('latest', { reloadPage: true }),
+    exportSavestateJson: downloadSavestateJson,
   };
 }
 

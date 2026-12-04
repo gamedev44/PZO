@@ -1,0 +1,177 @@
+/* Optional tactical minimap + compass (shared) */
+#pzo-tactical-cluster {
+  position: fixed;
+  right: 28px;
+  bottom: 22px;
+  z-index: 15;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  pointer-events: none;
+}
+#pzo-tactical-cluster.hidden { display: none; }
+#pzo-tactical-cluster * { pointer-events: auto; }
+#pzo-tactical-cluster .side-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  margin-bottom: 12px;
+  pointer-events: auto;
+}
+#pzo-tactical-cluster .zoom-pill {
+  display: flex;
+  flex-direction: column;
+  background: rgba(13, 17, 22, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  overflow: hidden;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+}
+#pzo-tactical-cluster .zoom-btn {
+  width: 34px;
+  height: 32px;
+  border: none;
+  background: transparent;
+  color: #dce4ee;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+#pzo-tactical-cluster .zoom-btn:hover { background: rgba(255, 255, 255, 0.1); }
+#pzo-tactical-cluster .zoom-btn + .zoom-btn { border-top: 1px solid rgba(255, 255, 255, 0.08); }
+#pzo-tactical-cluster .toggle-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: rgba(13, 17, 22, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 7px 11px;
+  min-width: 138px;
+  backdrop-filter: blur(12px);
+}
+#pzo-tactical-cluster .toggle-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.1px;
+  color: rgba(203, 213, 225, 0.85);
+  text-transform: uppercase;
+}
+#pzo-tactical-cluster .switch {
+  position: relative;
+  width: 34px;
+  height: 18px;
+  border-radius: 999px;
+  background: rgba(71, 85, 105, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  cursor: pointer;
+}
+#pzo-tactical-cluster .switch.active { background: rgba(34, 197, 94, 0.35); border-color: rgba(74, 222, 128, 0.75); }
+#pzo-tactical-cluster .switch.cyan-active { background: rgba(14, 165, 233, 0.35); border-color: rgba(56, 189, 248, 0.75); }
+#pzo-tactical-cluster .switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #e2e8f0;
+  transition: transform 0.2s, background 0.2s;
+}
+#pzo-tactical-cluster .switch.active::after,
+#pzo-tactical-cluster .switch.cyan-active::after {
+  transform: translateX(16px);
+}
+#pzo-tactical-cluster .switch.active::after { background: #4ade80; }
+#pzo-tactical-cluster .switch.cyan-active::after { background: #38bdf8; }
+#pzo-tactical-cluster .compass-wrapper {
+  position: relative;
+  width: 280px;
+  height: 280px;
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+}
+#pzo-tactical-cluster .compass-outer-ring {
+  width: 252px;
+  height: 252px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(44, 52, 62, 0.95), rgba(11, 14, 18, 0.98) 72%);
+  padding: 10px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.82), inset 0 0 18px rgba(0, 0, 0, 0.9);
+  display: grid;
+  place-items: center;
+}
+#pzo-tactical-cluster .compass-inner-bezel {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2px solid rgba(148, 163, 184, 0.24);
+  background: #101612;
+  position: relative;
+}
+#pzo-tactical-minimap-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#pzo-tactical-cluster .player-arrow {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -58%);
+  border-left: 9px solid transparent;
+  border-right: 9px solid transparent;
+  border-bottom: 20px solid #39e55b;
+  filter: drop-shadow(0 0 6px rgba(57, 229, 91, 0.85));
+  pointer-events: none;
+  z-index: 6;
+}
+#pzo-tactical-cluster .cardinal-badge {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: rgba(13, 17, 22, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f1f5f9;
+  font-size: 12px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  z-index: 8;
+  pointer-events: none;
+}
+#pzo-tactical-cluster .cardinal-n { top: 2px; left: 50%; transform: translateX(-50%); color: #fca5a5; }
+#pzo-tactical-cluster .zone-caption {
+  position: absolute;
+  bottom: -16px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+  color: rgba(248, 113, 113, 0.78);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+#pzo-poi-tooltip {
+  position: fixed;
+  z-index: 30;
+  pointer-events: none;
+  background: rgba(10, 14, 19, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-size: 11px;
+  color: #f8fafc;
+  display: none;
+  transform: translate(12px, -50%);
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+#pzo-poi-tooltip span { display: block; font-size: 9.5px; color: #94a3b8; margin-top: 2px; }

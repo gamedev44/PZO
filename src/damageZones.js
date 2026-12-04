@@ -8,10 +8,17 @@ export function createDamageZones(scene, cfg) {
   const zones = dz.zones || [];
   const group = new THREE.Group();
   group.name = 'damage-zones';
+  const editables = [];
 
   for (const z of zones) {
     const w = (z.hw ?? 1) * 2;
     const d = (z.hd ?? 1) * 2;
+    const root = new THREE.Group();
+    root.name = `Hazard_${z.id}`;
+    root.position.set(z.x, 0, z.z);
+    root.userData.editorKind = 'hazard';
+    root.userData.hazardZoneId = z.id;
+
     const plane = new THREE.Mesh(
       new THREE.PlaneGeometry(w, d),
       new THREE.MeshBasicMaterial({
@@ -23,7 +30,7 @@ export function createDamageZones(scene, cfg) {
       }),
     );
     plane.rotation.x = -Math.PI / 2;
-    plane.position.set(z.x, 0.04, z.z);
+    plane.position.y = 0.04;
     plane.renderOrder = 2;
 
     const ring = new THREE.Mesh(
@@ -31,7 +38,14 @@ export function createDamageZones(scene, cfg) {
       new THREE.MeshBasicMaterial({ color: 0xffc9a8, transparent: true, opacity: 0.55, depthWrite: false }),
     );
     ring.rotation.x = -Math.PI / 2;
-    ring.position.set(z.x, 0.045, z.z);
+    ring.position.y = 0.045;
+
+    const pick = new THREE.Mesh(
+      new THREE.BoxGeometry(w, 0.2, d),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.001, depthWrite: false }),
+    );
+    pick.position.y = 0.05;
+    pick.userData.editorPick = true;
 
     const label = document.createElement('div');
     label.className = 'zone-marker-label';
@@ -39,12 +53,20 @@ export function createDamageZones(scene, cfg) {
     label.dataset.zoneId = z.id;
     document.body.appendChild(label);
 
-    group.add(plane, ring);
+    root.add(plane, ring, pick);
+    group.add(root);
+    z._root = root;
     z._plane = plane;
     z._ring = ring;
     z._label = label;
     z._cooldown = 0;
     z._inside = false;
+    editables.push({
+      id: `hazard_${z.id}`,
+      label: z.label || `Hazard ${z.id}`,
+      object: root,
+      kind: 'hazard',
+    });
   }
   scene.add(group);
 
@@ -60,6 +82,7 @@ export function createDamageZones(scene, cfg) {
   return {
     group,
     zones,
+    editables,
     setVisible(show) {
       group.visible = show;
       for (const z of zones) {
@@ -78,6 +101,10 @@ export function createDamageZones(scene, cfg) {
         }
         if (z._ring) z._ring.scale.setScalar(1 + 0.06 * Math.sin(t * 4 + z.z));
 
+        if (z._root) {
+          z.x = z._root.position.x;
+          z.z = z._root.position.z;
+        }
         if (z._label && camera) {
           const v = new THREE.Vector3(z.x, 0.5, z.z).project(camera);
           const show = v.z < 1 && v.z > -1;
@@ -93,12 +120,17 @@ export function createDamageZones(scene, cfg) {
         if (inside && z._cooldown <= 0) {
           z._cooldown = z.interval ?? 2.5;
           const part = pickPart(z);
-          inflictWound(gameCfg, part, z.injury || 'laceration', {
+          const woundOpts = {
             bleeding: !!z.bleeding,
             infected: !!z.infected,
             fracture: !!z.fracture,
-          });
-          health.overall = Math.max(0, health.overall - (z.hp ?? 6));
+          };
+          if (z.bleedScale != null) woundOpts.bleedScale = z.bleedScale;
+          let injury = z.injury || 'laceration';
+          if (z.id === 'glass') injury = Math.random() < 0.6 ? 'glass_shard' : 'glass_cut';
+          inflictWound(gameCfg, part, injury, woundOpts);
+          const trauma = z.hp ?? 0;
+          if (trauma > 0) health.overall = Math.max(0, health.overall - trauma);
           onHit?.({ zone: z, part });
         }
         z._inside = inside;
