@@ -212,11 +212,11 @@ export const CONFIG = {
 
   pixelate: {
     enabled: true,
-    pixelSize: 6,
+    pixelSize: 4,
     dynamicPixelSize: true,
     pixelSizeNear: 3,
     pixelSizeFarMin: 4,
-    pixelSizeFarMax: 6,
+    pixelSizeFarMax: 5,
     zoomNear: 9,
     zoomFar: 19,
     followNear: 2.8,
@@ -235,7 +235,7 @@ export const CONFIG = {
   },
 
   godRays: { enabled: false, style: 'classic', intensity: 1.05, density: 0.82, decay: 0.955, threshold: 1.6, reach: 0.6, samples: 0, levels: 24, dither: 0.6, color: '#ffe0a0', windowRays: false, sunRays: true, windowSet: 'front-right', glassMin: 1.02 },
-  shafts: { enabled: true, renderMode: 'custom', intensity: 1.48, ditherStrength: 0.95, dustSize: 0.12, dustSpeed: 1, dustOpacity: 1, axialFalloff: 1.45, normalFalloff: 1.2, isoBoost: 1.12 },
+  shafts: { enabled: true, renderMode: 'custom', intensity: 1.48, ditherStrength: 0.95, dustSize: 0.12, dustSpeed: 0.2, dustOpacity: 0.3, axialFalloff: 1.45, normalFalloff: 1.2, isoBoost: 1.12 },
   glow: { enabled: true, intensity: 2.2, radius: 1.5, speed: 0.5 },
 
   physics: { enabled: false, spawnInterval: 0.35, spawnHeight: 4.2 },
@@ -258,7 +258,7 @@ export const CONFIG = {
   },
 
   damageZones: {
-    enabled: true,
+    enabled: false,
     showMarkers: true,
     zones: [
       {
