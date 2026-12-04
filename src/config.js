@@ -64,7 +64,7 @@ export const LAUNCHER_OPTION_DEFAULTS = {
 };
 
 // Bump when preset budgets change so saved configs pick up new high-perf numbers.
-export const BUILD_VERSION = 17;
+export const BUILD_VERSION = 18;
 
 export const GODRAY_WINDOW_SETS = {
   'front-right': (w) => w.side === 'front' && w.x >= 2,
@@ -168,7 +168,7 @@ export const CONFIG = {
     hasBake: false,
   },
 
-  camera: { mode: 'iso', followFov: 72, isoFov: 32, isoPitch: 49, isoYaw: 45, isoDistance: 30, isoMin: 7, isoMax: 22, smoothing: 13.5, cutaway: true, cutawayOpacity: 0.71 },
+  camera: { mode: 'iso', followFov: 72, isoFov: 32, isoPitch: 49, isoYaw: 45, isoDistance: 18, isoMin: 7, isoMax: 22, smoothing: 13.5, cutaway: true, cutawayOpacity: 0.71 },
   player: { character: 'soldier', walkVelocity: 2.5, runVelocity: 5.7, rotateSpeed: 0.09, fadeDuration: 0.1, syncTransitions: true, radius: 0.32, skeleton: false },
   playerIndicator: {
     enabled: false, lensWorldRadius: 0.55, radiusScale: 1.08, opacity: 1, edgeSoft: 0.032, dither: 0.38,

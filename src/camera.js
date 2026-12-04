@@ -10,7 +10,12 @@ const tmpWorld = new THREE.Vector3();
 //  iso:    a fixed 45 degree isometric view (inspired by Project Zomboid). Movement follows the grid
 //          axes so W/A/S/D run diagonally on screen, and the wheel zooms.
 export function createCameraRig(camera, orbit, canvas, cfg) {
-  let dist = cfg.camera.isoDistance;
+  let dist = THREE.MathUtils.clamp(
+    cfg.camera.isoDistance ?? 18,
+    cfg.camera.isoMin,
+    cfg.camera.isoMax,
+  );
+  cfg.camera.isoDistance = dist;
   let focus = null;
 
   canvas.addEventListener('wheel', (e) => {
