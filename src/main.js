@@ -819,8 +819,8 @@ async function boot() {
   on(fs.add(CONFIG.shafts, 'axialFalloff', 0.8, 3, 0.05).name('Axial fade (source)'));
   on(fs.add(CONFIG.shafts, 'normalFalloff', 0.8, 3, 0.05).name('Normal / rim fade'));
   on(fs.add(CONFIG.shafts, 'dustSize', 0.005, 0.12, 0.001).name('Dust size'));
-  on(fs.add(CONFIG.shafts, 'dustSpeed', 0, 1, 0.01).name('Dust speed'));
-  on(fs.add(CONFIG.shafts, 'dustOpacity', 0, 1, 0.01).name('Dust opacity'));
+  on(fs.add(CONFIG.shafts, 'dustSpeed', 0, 0.2, 0.01).name('Dust speed'));
+  on(fs.add(CONFIG.shafts, 'dustOpacity', 0, 0.3, 0.01).name('Dust opacity'));
 
   const fgl = gui.addFolder('Custom lighting zone (ferns)');
   on(fgl.add(CONFIG.glow, 'enabled').name('Zone on'));
